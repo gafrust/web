@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>test_urr — блок-схема и симуляция</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --border:#30363d;
+    --text:#c9d1d9; --muted:#8b949e;
+    --accent:#58a6ff; --green:#3fb950; --red:#f85149;
+    --yellow:#d29922; --purple:#bc8cff;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; padding:24px;
+    background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    line-height:1.5;
+  }
+  h1{font-size:22px; margin:0 0 4px; color:#fff}
+  h2{font-size:16px; margin:32px 0 12px; color:var(--accent);
+     border-bottom:1px solid var(--border); padding-bottom:6px}
+  .sub{color:var(--muted); font-size:13px; margin:0 0 20px}
+  .panel{
+    background:var(--panel); border:1px solid var(--border);
+    border-radius:8px; padding:16px; margin-bottom:16px;
+  }
+  svg{display:block; max-width:100%; height:auto}
+  canvas{display:block; width:100%; height:auto; border-radius:6px}
+
+  .controls{
+    display:flex; flex-wrap:wrap; gap:10px;
+    align-items:center; margin-top:12px;
+  }
+  button{
+    background:#21262d; color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:8px 14px; font-size:13px; cursor:pointer;
+    font-family:inherit; transition:.15s;
+  }
+  button:hover{background:#30363d; border-color:#8b949e}
+  button.primary{background:#1f6feb; border-color:#1f6feb; color:#fff}
+  button.primary:hover{background:#388bfd}
+  button.danger{background:#8b2c2c; border-color:#8b2c2c; color:#fff}
+  button.danger:hover{background:#b03636}
+  label{font-size:13px; color:var(--muted); display:flex; align-items:center; gap:8px}
+  input[type=range]{width:140px; accent-color:var(--accent)}
+
+  .state-panel{
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+    gap:10px; margin-top:14px;
+  }
+  .stat{
+    background:#0d1117; border:1px solid var(--border);
+    border-radius:6px; padding:10px 12px;
+  }
+  .stat .k{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.5px}
+  .stat .v{font-size:16px; font-family:ui-monospace,Menlo,monospace; margin-top:2px}
+  .v.on{color:var(--green)} .v.off{color:var(--red)}
+  .v.warn{color:var(--yellow)} .v.info{color:var(--accent)}
+
+  pre{
+    background:#0d1117; border:1px solid var(--border); border-radius:8px;
+    padding:16px; overflow-x:auto; font-size:12.5px; line-height:1.55;
+    font-family:ui-monospace,Menlo,Consolas,monospace;
+  }
+  .kw{color:#ff7b72} .num{color:#79c0ff} .cmt{color:#8b949e; font-style:italic}
+  .str{color:#a5d6ff} .typ{color:#ffa657} .fn{color:#d2a8ff}
+</style>
+</head>
+<body>
+
+<h1>test_urr — алгоритм генерации <code>connected_r</code></h1>
+<p class="sub">FSM перебора адресов + окно принудительного отключения URR на «плохих» адресах</p>
+
+<!-- ======================= БЛОК-СХЕМА ======================= -->
+<h2>1. Блок-схема</h2>
+<div class="panel">
+<svg viewBox="0 0 900 520" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#58a6ff"/>
+    </marker>
+    <marker id="arrR" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#3fb950"/>
+    </marker>
+    <style>
+      .box{fill:#161b22;stroke:#30363d;stroke-width:1.5}
+      .boxA{fill:#1a2436;stroke:#58a6ff;stroke-width:1.5}
+      .boxG{fill:#12261a;stroke:#3fb950;stroke-width:1.5}
+      .boxR{fill:#2a1416;stroke:#f85149;stroke-width:1.5}
+      .boxY{fill:#2a2416;stroke:#d29922;stroke-width:1.5}
+      .lbl{fill:#c9d1d9;font-family:ui-monospace,monospace;font-size:13px;
+           text-anchor:middle;dominant-baseline:middle}
+      .lblS{fill:#8b949e;font-family:ui-monospace,monospace;font-size:11px;
+            text-anchor:middle;dominant-baseline:middle}
+      .arr{stroke:#58a6ff;stroke-width:1.5;fill:none;marker-end:url(#arr)}
+      .arrG{stroke:#3fb950;stroke-width:1.5;fill:none;marker-end:url(#arrR)}
+      .cap{fill:#58a6ff;font-family:sans-serif;font-size:11px;font-weight:600;
+           letter-spacing:.5px}
+    </style>
+  </defs>
+
+  <!-- Заголовок: внешние входы -->
+  <rect class="box" x="380" y="10" width="140" height="40" rx="6"/>
+  <text class="lbl" x="450" y="30">clk, rst</text>
+
+  <!-- data_r -->
+  <rect class="boxA" x="60" y="110" width="180" height="60" rx="6"/>
+  <text class="lbl" x="150" y="132">data_r</text>
+  <text class="lblS" x="150" y="152">адрес 1..50</text>
+
+  <!-- send_delay -->
+  <rect class="boxA" x="660" y="110" width="180" height="60" rx="6"/>
+  <text class="lbl" x="750" y="132">send_delay</text>
+  <text class="lblS" x="750" y="152">0 .. DELAY_MAX</text>
+
+  <!-- is_bad_addr -->
+  <rect class="boxY" x="60" y="230" width="180" height="50" rx="6"/>
+  <text class="lbl" x="150" y="255">is_bad_addr</text>
+
+  <!-- in_disconnect_window -->
+  <rect class="boxY" x="300" y="320" width="300" height="70" rx="6"/>
+  <text class="lbl" x="450" y="342">in_disconnect_window</text>
+  <text class="lblS" x="450" y="362">is_bad &amp;&amp; sd ≥ D_DELAY</text>
+  <text class="lblS" x="450" y="378">&amp;&amp; sd &lt; D_DELAY + D_LEN</text>
+
+  <!-- connected_r -->
+  <rect class="boxG" x="350" y="430" width="200" height="50" rx="6"/>
+  <text class="lbl" x="450" y="455">connected_r = ~window</text>
+
+  <!-- Стрелки -->
+  <path class="arr" d="M450 50 L450 90"/>
+  <path class="arr" d="M430 90 L150 90 L150 110"/>
+  <path class="arr" d="M470 90 L750 90 L750 110"/>
+  <path class="arr" d="M150 170 L150 230"/>
+  <path class="arr" d="M150 280 L150 300 L450 300 L450 320"/>
+  <path class="arr" d="M750 170 L750 300 L600 300 L600 320"/>
+  <path class="arr" d="M450 390 L450 430"/>
+
+  <!-- Подпись FSM -->
+  <text class="cap" x="20" y="470">FSM</text>
+  <rect class="box" x="20" y="480" width="860" height="30" rx="6"
+        fill="none" stroke="#30363d" stroke-dasharray="4 4"/>
+  <text class="lblS" x="450" y="495"
+        fill="#8b949e">IDLE → PULSE → WAIT → (addr++) → IDLE</text>
+</svg>
+</div>
+
+<!-- ======================= СИМУЛЯЦИЯ ======================= -->
+<h2>2. Симуляция (один цикл по адресу)</h2>
+<div class="panel">
+  <canvas id="timeline" width="1200" height="330"></canvas>
+
+  <div class="controls">
+    <button id="btnPlay" class="primary">⏸ Пауза</button>
+    <button id="btnGood">Сделать адрес «хорошим»</button>
+    <button id="btnBad" class="danger">Сделать адрес «плохим»</button>
+    <label>Скорость <input id="speed" type="range" min="0.3" max="6" step="0.1" value="1.8"></label>
+    <button id="btnReset">↺ Сброс</button>
+  </div>
+
+  <div class="state-panel">
+    <div class="stat"><div class="k">Адрес (data_r)</div><div class="v info" id="vAddr">1</div></div>
+    <div class="stat"><div class="k">is_bad_addr</div><div class="v" id="vBad">—</div></div>
+    <div class="stat"><div class="k">FSM state</div><div class="v info" id="vState">IDLE</div></div>
+    <div class="stat"><div class="k">send_delay</div><div class="v" id="vDelay">0</div></div>
+    <div class="stat"><div class="k">connected_r</div><div class="v" id="vConn">1</div></div>
+    <div class="stat"><div class="k">err_freq_code_o</div><div class="v" id="vErr">0</div></div>
+  </div>
+</div>
+
+<!-- ======================= VERILOG ======================= -->
+<h2>3. Verilog</h2>
+<div class="panel">
+<pre id="code"><code></code></pre>
+</div>
+
+<script>
+/* ============================================================
+   Параметры симуляции (масштабированные для наглядности)
+   ============================================================ */
+const DELAY_MAX_VIS       = 300;   // = DELAY_MAX
+const DISCONNECT_DELAY_VIS= 30;    // = DISCONNECT_DELAY
+const DISCONNECT_LEN_VIS  = 150;   // = DISCONNECT_LEN
+const TOTAL               = DELAY_MAX_VIS + 2; // IDLE + PULSE + WAIT
+
+/* ============================================================
+   Состояние
+   ============================================================ */
+let t = 0;
+let playing = true;
+let speed = 1.8;
+let addr = 1;
+let isBad = true;
+
+/* ============================================================
+   Модель алгоритма (1:1 с Verilog)
+   ============================================================ */
+function fsmState(t){
+  if (t < 1) return 'IDLE';
+  if (t < 2) return 'PULSE';
+  return 'WAIT';
+}
+function sendDelay(t){
+  if (t < 2) return 0;
+  return Math.min(Math.floor(t - 2), DELAY_MAX_VIS - 1);
+}
+function inWindow(t){
+  const sd = sendDelay(t);
+  return isBad
+      && sd >= DISCONNECT_DELAY_VIS
+      && sd <  DISCONNECT_DELAY_VIS + DISCONNECT_LEN_VIS;
+}
+function connected(t){ return !inWindow(t); }
+function errFlag(t){
+  // ошибка защёлкивается, когда conn_fall попал в окно (t >= 2 + D_DELAY)
+  return isBad && t >= 2 + DISCONNECT_DELAY_VIS;
+}
+
+/* ============================================================
+   Рисование
+   ============================================================ */
+const canvas = document.getElementById('timeline');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+const PAD_L = 150, PAD_R = 30, PAD_T = 20;
+const PLOT_W = W - PAD_L - PAD_R;
+
+const xOf = tt => PAD_L + (tt / TOTAL) * PLOT_W;
+
+function drawRowLabel(y, h, text, sub){
+  ctx.fillStyle = '#8b949e';
+  ctx.font = '12px ui-monospace, monospace';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, PAD_L - 14, y + h/2 - (sub?7:0));
+  if (sub){
+    ctx.fillStyle = '#484f58';
+    ctx.font = '10px ui-monospace, monospace';
+    ctx.fillText(sub, PAD_L - 14, y + h/2 + 9);
+  }
+}
+
+function drawGrid(y, h){
+  ctx.strokeStyle = '#21262d';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(PAD_L, y + h);
+  ctx.lineTo(W - PAD_R, y + h);
+  ctx.stroke();
+}
+
+function draw(){
+  ctx.fillStyle = '#0d1117';
+  ctx.fillRect(0, 0, W, H);
+
+  const rowH = 46, gap = 22;
+  let y = PAD_T;
+
+  /* ---------- Ряд 1: FSM state ---------- */
+  const yFSM = y;
+  drawRowLabel(yFSM, rowH, 'FSM state');
+
+  // фон
+  ctx.fillStyle = '#161b22';
+  ctx.fillRect(PAD_L, yFSM, PLOT_W, rowH);
+
+  // сегменты
+  const segs = [
+    { t0: 0, t1: 1,           color: '#8b949e', name: 'IDLE'  },
+    { t0: 1, t1: 2,           color: '#d29922', name: 'PULSE' },
+    { t0: 2, t1: TOTAL,       color: '#58a6ff', name: 'WAIT'  },
+  ];
+  segs.forEach(s => {
+    const x0 = xOf(s.t0), x1 = xOf(s.t1);
+    ctx.fillStyle = s.color;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(x0, yFSM + 4, x1 - x0, rowH - 8);
+    ctx.globalAlpha = 1;
+    if (x1 - x0 > 40){
+      ctx.fillStyle = '#0d1117';
+      ctx.font = 'bold 12px ui-monospace, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(s.name, (x0+x1)/2, yFSM + rowH/2);
+    }
+  });
+  drawGrid(yFSM, rowH);
+  y += rowH + gap;
+
+  /* ---------- Ряд 2: send_delay ---------- */
+  const ySD = y;
+  drawRowLabel(ySD, rowH, 'send_delay', `0..${DELAY_MAX_VIS}`);
+
+  ctx.fillStyle = '#161b22';
+  ctx.fillRect(PAD_L, ySD, PLOT_W, rowH);
+
+  // прогресс
+  const sdMax = DELAY_MAX_VIS;
+  const x0 = xOf(2), x1 = xOf(TOTAL);
+  const cur = sendDelay(t);
+  const w = (cur / sdMax) * (x1 - x0);
+  const grad = ctx.createLinearGradient(x0, 0, x1, 0);
+  grad.addColorStop(0, '#1f6feb');
+  grad.addColorStop(1, '#58a6ff');
+  ctx.fillStyle = grad;
+  ctx.fillRect(x0, ySD + 4, w, rowH - 8);
+
+  // маркеры окна отключения
+  const xd0 = xOf(2 + DISCONNECT_DELAY_VIS);
+  const xd1 = xOf(2 + DISCONNECT_DELAY_VIS + DISCONNECT_LEN_VIS);
+  if (isBad){
+    ctx.strokeStyle = '#f85149';
+    ctx.setLineDash([4,3]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(xd0, ySD); ctx.lineTo(xd0, ySD + rowH);
+    ctx.moveTo(xd1, ySD); ctx.lineTo(xd1, ySD + rowH);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  drawGrid(ySD, rowH);
+  y += rowH + gap;
+
+  /* ---------- Ряд 3: connected_r ---------- */
+  const yCR = y;
+  drawRowLabel(yCR, rowH, 'connected_r');
+
+  ctx.fillStyle = '#161b22';
+  ctx.fillRect(PAD_L, yCR, PLOT_W, rowH);
+
+  // waveform
+  ctx.strokeStyle = '#3fb950';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  const yHi = yCR + 8;
+  const yLo = yCR + rowH - 8;
+  let prev = connected(0);
+  ctx.moveTo(xOf(0), prev ? yHi : yLo);
+  for (let tt = 0; tt <= TOTAL; tt += 0.5){
+    const c = connected(tt);
+    if (c !== prev){
+      ctx.lineTo(xOf(tt), prev ? yHi : yLo);
+      ctx.lineTo(xOf(tt), c ? yHi : yLo);
+      prev = c;
+    } else {
+      ctx.lineTo(xOf(tt), c ? yHi : yLo);
+    }
+  }
+  ctx.stroke();
+
+  // подпись 0/1 на краях
+  ctx.fillStyle = '#3fb950';
+  ctx.font = '10px ui-monospace, monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('1', PAD_L + 4, yHi - 2);
+  ctx.fillStyle = '#f85149';
+  ctx.fillText('0', PAD_L + 4, yLo + 10);
+  drawGrid(yCR, rowH);
+  y += rowH + gap;
+
+  /* ---------- Ряд 4: is_bad_addr ---------- */
+  const yBad = y;
+  drawRowLabel(yBad, 30, 'is_bad_addr');
+
+  ctx.fillStyle = isBad ? '#2a1416' : '#12261a';
+  ctx.fillRect(PAD_L, yBad, PLOT_W, 30);
+  ctx.strokeStyle = isBad ? '#f85149' : '#3fb950';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(PAD_L, yBad, PLOT_W, 30);
+  ctx.fillStyle = isBad ? '#f85149' : '#3fb950';
+  ctx.font = 'bold 12px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(isBad ? 'ПЛОХОЙ (ошибка)' : 'ХОРОШИЙ (норма)',
+               PAD_L + PLOT_W/2, yBad + 15);
+
+  /* ---------- Курсор ---------- */
+  const xc = xOf(t);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([5,4]);
+  ctx.beginPath();
+  ctx.moveTo(xc, PAD_T);
+  ctx.lineTo(xc, yBad + 30);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // подпись текущего такта
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '11px ui-monospace, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  const label = `t = ${t.toFixed(1)}`;
+  const lw = ctx.measureText(label).width + 10;
+  ctx.fillStyle = '#21262d';
+  ctx.fillRect(xc - lw/2, PAD_T - 18, lw, 16);
+  ctx.strokeStyle = '#30363d';
+  ctx.strokeRect(xc - lw/2, PAD_T - 18, lw, 16);
+  ctx.fillStyle = '#c9d1d9';
+  ctx.fillText(label, xc, PAD_T - 3);
+
+  /* ---------- Обновление панели ---------- */
+  updatePanel();
+}
+
+/* ============================================================
+   Панель значений
+   ============================================================ */
+function updatePanel(){
+  const st = fsmState(t);
+  const sd = sendDelay(t);
+  const cr = connected(t);
+  const ef = errFlag(t);
+
+  document.getElementById('vAddr').textContent  = addr;
+  const vBad = document.getElementById('vBad');
+  vBad.textContent = isBad ? '1' : '0';
+  vBad.className = 'v ' + (isBad ? 'off' : 'on');
+
+  document.getElementById('vState').textContent = st;
+  document.getElementById('vDelay').textContent = sd;
+
+  const vConn = document.getElementById('vConn');
+  vConn.textContent = cr ? '1' : '0';
+  vConn.className = 'v ' + (cr ? 'on' : 'off');
+
+  const vErr = document.getElementById('vErr');
+  vErr.textContent = ef ? '1' : '0';
+  vErr.className = 'v ' + (ef ? 'off' : 'on');
+}
+
+/* ============================================================
+   Анимация
+   ============================================================ */
+function loop(){
+  if (playing){
+    t += speed;
+    if (t >= TOTAL){
+      t = 0;
+      // следующий адрес
+      addr++;
+      if (addr > 50) addr = 1;
+      isBad = (addr % 2) === 1;   // нечётные — плохие
+    }
+    draw();
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ============================================================
+   Управление
+   ============================================================ */
+document.getElementById('btnPlay').onclick = e => {
+  playing = !playing;
+  e.target.textContent = playing ? '⏸ Пауза' : '▶ Играть';
+  e.target.classList.toggle('primary', playing);
+};
+document.getElementById('btnGood').onclick = () => {
+  isBad = false; t = 0; draw();
+};
+document.getElementById('btnBad').onclick = () => {
+  isBad = true;  t = 0; draw();
+};
+document.getElementById('speed').oninput = e => {
+  speed = parseFloat(e.target.value);
+};
+document.getElementById('btnReset').onclick = () => {
+  t = 0; addr = 1; isBad = true; playing = true;
+  document.getElementById('btnPlay').textContent = '⏸ Пауза';
+  draw();
+};
+
+/* ============================================================
+   Verilog-код (подсветка)
+   ============================================================ */
+const VERILOG = String.raw`\`timescale 1ns / 1ps
+//////////////////////////////////////////////////////////////////////////////////
+// Module Name: test_urr
+// Description: Перебор адресов 1..50.
+//   - На "хороших" адресах операция проходит штатно -> есть freq.
+//   - На "плохих" адресах urr_connected_i принудительно падает в 0
+//     внутри окна операции -> гарантированный latch ошибки.
+//////////////////////////////////////////////////////////////////////////////////
+
+module test_urr(
+  input  clk,
+  input  rst,
+  output wire urr_connected_i,
+  output wire axi_en_i,
+  output wire [3:0] axi_we_i ,
+  output wire [31:0] axi_addr_i ,
+  output wire [31:0] axi_data_i
+);
+
+   // ---------------------------------------------------------------
+   // Параметры
+   // ---------------------------------------------------------------
+   localparam [7:0]  ADDR_START = 8'd1;
+   localparam [7:0]  ADDR_STOP  = 8'd50;
+   localparam [21:0] DELAY_MAX  = 22'd300000;   // пауза между адресами
+
+   localparam [1:0] ST_IDLE  = 2'd0;
+   localparam [1:0] ST_PULSE = 2'd1;
+   localparam [1:0] ST_WAIT  = 2'd2;
+
+   // ---- Окно принудительного отключения (только на "плохих" адресах) ----
+   // Отключаем через DISCONNECT_DELAY тактов после en-импульса,
+   // держим 0 ровно DISCONNECT_LEN тактов.
+   // DISCONNECT_DELAY должен быть:
+   //   > времени от axi_en до en_rise в urr_rdy_ctrl_simple (неск. тактов),
+   //   < времени до естественного завершения операции (~52 000 тактов).
+   localparam [21:0] DISCONNECT_DELAY = 22'd2000;
+   localparam [21:0] DISCONNECT_LEN   = 22'd200000;
+
+   // ---------------------------------------------------------------
+   // Регистры
+   // ---------------------------------------------------------------
+   (* DONT_TOUCH = "yes" *) reg [31:0] addr_r;
+   (* DONT_TOUCH = "yes" *) reg        en_r;
+   (* DONT_TOUCH = "yes" *) reg [3:0]  we_r;
+   (* DONT_TOUCH = "yes" *) reg [31:0] data_r;
+   (* DONT_TOUCH = "yes" *) reg        connected_r;
+   (* DONT_TOUCH = "yes" *) reg [1:0]  state;
+   (* DONT_TOUCH = "yes" *) reg [21:0] send_delay;
+
+   // ---------------------------------------------------------------
+   // Выходы
+   // ---------------------------------------------------------------
+   assign axi_addr_i      = addr_r;
+   assign axi_en_i        = en_r;
+   assign axi_we_i        = we_r;
+   assign axi_data_i      = data_r;
+   assign urr_connected_i = connected_r;
+
+   // ---------------------------------------------------------------
+   // "Плохие" адреса - нечётные.
+   //   data_r[0]         -> каждый второй
+   //   data_r[1:0] == 0  -> каждый четвёртый
+   //   (data_r % 5) == 0 -> каждый пятый
+   // ---------------------------------------------------------------
+   wire is_bad_addr = data_r[0];
+
+   // Окно отключения внутри операции
+   wire in_disconnect_window = is_bad_addr
+                             && (send_delay >= DISCONNECT_DELAY)
+                             && (send_delay <  DISCONNECT_DELAY + DISCONNECT_LEN);
+
+   // ---------------------------------------------------------------
+   // FSM
+   // ---------------------------------------------------------------
+   always @(posedge clk) begin
+       if (rst) begin
+           addr_r       <= 32'd0;
+           en_r         <= 1'b0;
+           we_r         <= 4'h0;
+           connected_r  <= 1'b1;      // conn_rise сработает на 1-м такте
+           data_r       <= ADDR_START;
+           state        <= ST_IDLE;
+           send_delay   <= 22'd0;
+       end else begin
+
+           // ---- connected_r ----
+           // 1 везде, кроме окна отключения на "плохих" адресах
+           connected_r <= ~in_disconnect_window;
+
+           // ---- FSM ----
+           case (state)
+
+               ST_IDLE: begin
+                   en_r        <= 1'b0;
+                   we_r        <= 4'd0;
+                   send_delay  <= 22'd0;
+                   state       <= ST_PULSE;
+               end
+
+               ST_PULSE: begin
+                   en_r   <= 1'b1;             // 1 такт пульса
+                   we_r   <= 4'hF;
+                   addr_r <= 32'd8;            // ADDR_CMD
+                   state  <= ST_WAIT;
+               end
+
+               ST_WAIT: begin
+                   en_r   <= 1'b0;
+                   we_r   <= 4'd0;
+                   addr_r <= 32'd8;
+                   if (send_delay == DELAY_MAX - 1) begin
+                       send_delay <= 22'd0;
+                       data_r     <= (data_r == ADDR_STOP) ? ADDR_START
+                                                          : data_r + 1'b1;
+                       state      <= ST_IDLE;
+                   end else begin
+                       send_delay <= send_delay + 1'b1;
+                   end
+               end
+
+               default: state <= ST_IDLE;
+           endcase
+       end
+   end
+
+endmodule`;
+
+function highlight(src){
+  let s = src
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  // комментарии
+  s = s.replace(/(\/\/[^\n]*)/g, '<span class="cmt">$1</span>');
+  // строки
+  s = s.replace(/("(?:[^"\\]|\\.)*")/g, '<span class="str">$1</span>');
+  // ключевые слова
+  const kw = ['module','endmodule','input','output','wire','reg','assign',
+              'always','posedge','begin','end','if','else','case','endcase',
+              'default','localparam','parameter','initial','integer','genvar',
+              'generate','endgenerate','for','while','function','endfunction'];
+  const re = new RegExp('\\b(' + kw.join('|') + ')\\b','g');
+  s = s.replace(re, '<span class="kw">$1</span>');
+  // числа
+  s = s.replace(/\b(\d+'[bhd][0-9a-fA-F_xz]+|\d+)\b/g,
+                '<span class="num">$1</span>');
+  return s;
+}
+document.getElementById('code').innerHTML = highlight(VERILOG);
+
+/* ============================================================
+   Старт
+   ============================================================ */
+draw();
+loop();
+</script>
+</body>
+</html>
