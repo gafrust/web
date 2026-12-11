@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AT32F405 USB VCP: Итоговый отчет</title>
+    <style>
+        :root {
+            --bg-color: #f4f6f8;
+            --text-color: #333;
+            --primary-color: #0066cc;
+            --border-color: #e1e4e8;
+            --code-bg: #1e1e1e;
+            --code-text: #d4d4d4;
+            --highlight: #005cc5;
+        }
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            line-height: 1.6;
+            color: var(--text-color);
+            background-color: var(--bg-color);
+            margin: 0;
+            padding: 0;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 40px auto;
+            padding: 40px;
+            background: #fff;
+            border-radius: 10px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+        }
+        h1 {
+            color: var(--primary-color);
+            text-align: center;
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 40px;
+            font-size: 1.1em;
+        }
+        h2, h3 {
+            color: var(--highlight);
+            border-bottom: 2px solid var(--border-color);
+            padding-bottom: 8px;
+            margin-top: 35px;
+        }
+        p { margin-bottom: 15px; }
+        code {
+            background-color: #f0f0f0;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 0.9em;
+            color: #d63384;
+        }
+        pre {
+            background-color: var(--code-bg);
+            color: var(--code-text);
+            padding: 20px;
+            border-radius: 8px;
+            overflow-x: auto;
+            font-family: 'Consolas', 'Courier New', monospace;
+            line-height: 1.5;
+            font-size: 0.95em;
+        }
+        pre code {
+            background-color: transparent;
+            color: inherit;
+            padding: 0;
+            font-size: 1em;
+        }
+        .comment { color: #6a9955; font-style: italic; }
+        .keyword { color: #569cd6; }
+        .type { color: #4ec9b0; }
+        .string { color: #ce9178; }
+        
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            background: #fff;
+        }
+        th, td {
+            text-align: left;
+            padding: 12px 15px;
+            border-bottom: 1px solid var(--border-color);
+        }
+        th {
+            background-color: #f8f9fa;
+            color: var(--primary-color);
+            font-weight: 600;
+        }
+        tr:hover { background-color: #f8f9fa; }
+        
+        .note {
+            background-color: #e7f5ff;
+            border-left: 5px solid #339af0;
+            padding: 15px 20px;
+            margin: 25px 0;
+            border-radius: 0 4px 4px 0;
+        }
+        .img-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            margin: 20px 0;
+            justify-content: center;
+        }
+        .img-box {
+            flex: 1 1 400px;
+            border: 1px solid var(--border-color);
+            border-radius: 8px;
+            padding: 10px;
+            background: #fafafa;
+        }
+        .img-box img {
+            width: 100%;
+            height: auto;
+            border-radius: 4px;
+        }
+        .img-caption {
+            text-align: center;
+            font-size: 0.9em;
+            color: #555;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 AT32F405: Итоговый отчет по USB HS</h1>
+        <p class="subtitle">Модификация прошивки, телеметрия скорости и конвертеры байтов</p>
+
+        <h2>1. Архитектура USB-стека Artery</h2>
+        <p>Ваш проект использует стандартный стек USB Device от Artery. Данные от вашего массива <code>usb_buffer</code> до ПК проходят через несколько уровней:</p>
+        
+        <table>
+            <thead>
+                <tr>
+                    <th>Файл / Модуль</th>
+                    <th>Роль в архитектуре</th>
+                    <th>Ключевые функции</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><code>usb_core.c/h</code></td>
+                    <td>Прямая работа с регистрами USB-контроллера.</td>
+                    <td>Настройка эндпоинтов, выделение FIFO.</td>
+                </tr>
+                <tr>
+                    <td><code>usbd_core.c/h</code></td>
+                    <td>Ядро стека. Управляет состояниями USB.</td>
+                    <td><code>usbd_ept_send()</code> — низкоуровневая отправка.</td>
+                </tr>
+                <tr>
+                    <td><code>cdc_class.c/h</code></td>
+                    <td>Логика виртуального COM-порта (CDC).</td>
+                    <td><code>usb_vcp_send_data()</code>, флаг <code>g_tx_completed</code>.</td>
+                </tr>
+                <tr>
+                    <td><code>usbd_int.c/h</code></td>
+                    <td>Обработка прерываний USB.</td>
+                    <td>Сбрасывает/устанавливает <code>g_tx_completed</code>.</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="note">
+            <strong>Где находится FIFO?</strong><br>
+            Это <b>встроенная память USB-контроллера</b> (около 4 КБ SRAM). Массив <code>usb_buffer</code> лежит в обычной RAM. Функция <code>usbd_ept_send</code> копирует данные из RAM в этот аппаратный FIFO, откуда они уходят по шине. Это разделение позволяет процессору не ждать физической отправки каждого байта.
+        </div>
+
+        <h2>2. Финальный код прошивки (с телеметрией скорости)</h2>
+        <p>Мы добавили подсчет отправленных байт и вывод текущей скорости в первые 4 байта буфера. Теперь вы можете видеть реальную пропускную способность прямо в терминале.</p>
+
+<pre><code><span class="comment">// 1. Подключаем библиотеку для memcpy</span>
+<span class="keyword">#include</span> <span class="string">&lt;string.h&gt;</span>
+
+<span class="comment">// 2. Глобальные переменные для подсчета скорости</span>
+<span class="type">uint32_t</span> bytes_sent_counter = 0;
+<span class="type">uint32_t</span> last_speed_check_tick = 0;
+<span class="type">float</span> current_speed_mb = 0.0f;
+
+<span class="comment">// 3. Переменная и обработчик для SysTick (1 мс)</span>
+<span class="keyword">volatile</span> <span class="type">uint32_t</span> ms_ticks = 0;
+<span class="keyword">void</span> SysTick_Handler(<span class="keyword">void</span>)
+{
+    ms_ticks++;
+}
+
+<span class="keyword">int</span> main(<span class="keyword">void</span>)
+{
+  <span class="type">uint32_t</span> i;
+
+  <span class="comment">// --- Инициализация системы и USB ---</span>
+  nvic_priority_group_config(NVIC_PRIORITY_GROUP_4);
+  system_clock_config();
+  at32_board_init();
+  usb_gpio_config();
+
+  crm_periph_clock_enable(OTG_CLOCK, TRUE);
+  usb_clock48m_select(USB_CLK_HEXT);
+  nvic_irq_enable(OTG_IRQ, 0, 0);
+
+  usbd_init(&amp;otg_core_struct, USB_SPEED_CORE_ID, USB_ID,
+            &amp;cdc_class_handler, &amp;cdc_desc_handler);
+
+  <span class="comment">// --- Настройка SysTick на прерывание каждую 1 мс ---</span>
+  SysTick-&gt;LOAD = (system_core_clock / 1000) - 1; 
+  SysTick-&gt;VAL = 0;
+  SysTick-&gt;CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk | SysTick_CTRL_ENABLE_Msk;
+
+  <span class="comment">// --- Заполнение буфера паттерном (начиная с 4-го байта) ---</span>
+  <span class="keyword">for</span> (i = 4; i &lt; <span class="keyword">sizeof</span>(usb_buffer); i++)
+  {
+    usb_buffer[i] = (<span class="type">uint8_t</span>)i;
+  }
+  usb_buffer[0] = 0; usb_buffer[1] = 0; usb_buffer[2] = 0; usb_buffer[3] = 0;
+
+  last_speed_check_tick = ms_ticks;
+
+  <span class="keyword">while</span>(1) 
+  {
+    <span class="comment">// 1. Копируем текущую скорость (float) в первые 4 байта буфера</span>
+    memcpy(usb_buffer, &amp;current_speed_mb, <span class="keyword">sizeof</span>(<span class="type">float</span>));
+
+    <span class="comment">// 2. Отправляем данные по USB</span>
+    <span class="keyword">if</span> (usb_vcp_send_data(&amp;otg_core_struct.dev, usb_buffer, 4096) == SUCCESS) 
+    {
+        bytes_sent_counter += 4096;
+    }
+				
+    <span class="comment">// 3. Раз в секунду обновляем значение скорости</span>
+    <span class="keyword">if</span> (ms_ticks - last_speed_check_tick &gt;= 1000)
+    {
+        <span class="comment">// Считаем скорость в МБ/с</span>
+        current_speed_mb = (<span class="type">float</span>)bytes_sent_counter / (1024.0f * 1024.0f);
+        
+        <span class="comment">// Сбрасываем счетчики</span>
+        bytes_sent_counter = 0;
+        last_speed_check_tick = ms_ticks;
+    }
+  }
+}</code></pre>
+
+        <h2>3. Как расшифровать 4 байта скорости</h2>
+        <p>Первые 4 байта в терминале содержат число с плавающей точкой (float) в формате IEEE 754 (Little-Endian). Поскольку процессор ARM хранит младший байт первым, а терминал показывает их в том же порядке, для расшифровки нужно знать правильный порядок.</p>
+        <p>Например, байты <code>42 11 0c 00</code> в терминале соответствуют скорости <strong>36.26 МБ/с</strong>.</p>
+
+        <h3>🐍 Скрипт на Python (универсальный)</h3>
+        <p>Этот скрипт сам определяет правильный порядок байтов (прямой или обратный) и выводит адекватную скорость.</p>
+
+<pre><code><span class="keyword">import</span> struct
+<span class="keyword">import</span> math
+
+<span class="keyword">def</span> <span class="type">main</span>():
+    print(<span class="string">"=== Конвертер 4 байт в скорость ==="</span>)
+    print(<span class="string">"Вводите байты так, как видите в терминале (например: 42 11 0c 00)."</span>)
+    print(<span class="string">"Скрипт сам определит правильный порядок.\n"</span>)
+
+    <span class="keyword">while</span> True:
+        user_input = input(<span class="string">"Байты: "</span>).strip()
+        <span class="keyword">if</span> user_input.lower() == <span class="string">'q'</span>:
+            <span class="keyword">break</span>
+        <span class="keyword">if</span> <span class="keyword">not</span> user_input:
+            <span class="keyword">continue</span>
+
+        <span class="keyword">try</span>:
+            parts = user_input.replace(<span class="string">','</span>, <span class="string">' '</span>).replace(<span class="string">':'</span>, <span class="string">' '</span>).split()
+            <span class="keyword">if</span> len(parts) != 4:
+                print(<span class="string">"❌ Нужно ровно 4 байта."</span>)
+                <span class="keyword">continue</span>
+
+            <span class="comment"># Переводим в числа</span>
+            b = [int(x, 16) <span class="keyword">for</span> x <span class="keyword">in</span> parts]
+
+            <span class="comment"># Вариант 1: Без переворота (как ввели)</span>
+            raw1 = bytes(b)
+            speed1 = struct.unpack(<span class="string">'&lt;f'</span>, raw1)[0]
+
+            <span class="comment"># Вариант 2: С переворотом</span>
+            raw2 = bytes(b[::-1])
+            speed2 = struct.unpack(<span class="string">'&lt;f'</span>, raw2)[0]
+
+            <span class="comment"># Логика выбора: скорость должна быть адекватной (от 0.1 до 100)</span>
+            <span class="comment"># и не быть NaN (Not a Number)</span>
+            valid1 = <span class="keyword">not</span> math.isnan(speed1) <span class="keyword">and</span> 0.1 &lt; speed1 &lt; 100.0
+            valid2 = <span class="keyword">not</span> math.isnan(speed2) <span class="keyword">and</span> 0.1 &lt; speed2 &lt; 100.0
+
+            <span class="keyword">if</span> valid1:
+                print(<span class="string">f"✅ Скорость: {speed1:.2f} МБ/с (порядок прямой)"</span>)
+            <span class="keyword">elif</span> valid2:
+                print(<span class="string">f"✅ Скорость: {speed2:.2f} МБ/с (порядок обратный)"</span>)
+            <span class="keyword">else</span>:
+                print(<span class="string">f"⚠️ Не удалось распознать. (V1={speed1:.2f}, V2={speed2:.2f})"</span>)
+
+        <span class="keyword">except</span> ValueError:
+            print(<span class="string">"❌ Ошибка: Введите HEX (0-9, A-F)."</span>)
+        <span class="keyword">except</span> Exception <span class="keyword">as</span> e:
+            print(<span class="string">f"❌ Ошибка: {e}"</span>)
+
+<span class="keyword">if</span> __name__ == <span class="string">"__main__"</span>:
+    main()</code></pre>
+
+        <h3>💻 Скрипт на C (универсальный)</h3>
+        <p>Точный аналог на языке C для компиляции на ПК (GCC/MinGW).</p>
+
+<pre><code><span class="keyword">#include</span> <span class="string">&lt;stdio.h&gt;</span>
+<span class="keyword">#include</span> <span class="string">&lt;string.h&gt;</span>
+<span class="keyword">#include</span> <span class="string">&lt;stdint.h&gt;</span>
+<span class="keyword">#include</span> <span class="string">&lt;math.h&gt;</span>
+<span class="keyword">#include</span> <span class="string">&lt;stdlib.h&gt;</span>
+
+<span class="comment">// Функция для преобразования 4 байт в float (Little-Endian)</span>
+<span class="type">float</span> bytes_to_float_le(<span class="keyword">const</span> <span class="type">uint8_t</span> *bytes) {
+    <span class="type">float</span> result;
+    memcpy(&amp;result, bytes, <span class="keyword">sizeof</span>(<span class="type">float</span>));
+    <span class="keyword">return</span> result;
+}
+
+<span class="keyword">int</span> main() {
+    <span class="type">char</span> input[100];
+    <span class="type">uint8_t</span> bytes[4];
+    
+    printf(<span class="string">"=== Konverter 4 bait v skorost (C) ===\n"</span>);
+    printf(<span class="string">"Vvodite baiti tak, kak vidite ih v terminale (naprimer: 42 11 0c 00).\n"</span>);
+    printf(<span class="string">"Skript sam opredelit pravilnii poradok. Dla vihoda vvedite 'q'.\n\n"</span>);
+
+    <span class="keyword">while</span> (1) {
+        printf(<span class="string">"Baiti: "</span>);
+        <span class="keyword">if</span> (fgets(input, <span class="keyword">sizeof</span>(input), stdin) == NULL) {
+            <span class="keyword">break</span>;
+        }
+        
+        <span class="comment">// Убираем символ новой строки</span>
+        input[strcspn(input, <span class="string">"\n"</span>)] = 0;
+        
+        <span class="comment">// Проверка на выход</span>
+        <span class="keyword">if</span> (strcmp(input, <span class="string">"q"</span>) == 0 || strcmp(input, <span class="string">"Q"</span>) == 0) {
+            <span class="keyword">break</span>;
+        }
+        
+        <span class="comment">// Пропускаем пустые строки</span>
+        <span class="keyword">if</span> (strlen(input) == 0) {
+            <span class="keyword">continue</span>;
+        }
+
+        <span class="comment">// Заменяем запятые и двоеточия на пробелы для удобства</span>
+        <span class="keyword">for</span> (<span class="type">int</span> i = 0; input[i] != <span class="string">'\0'</span>; i++) {
+            <span class="keyword">if</span> (input[i] == <span class="string">','</span> || input[i] == <span class="string">':'</span>) {
+                input[i] = <span class="string">' '</span>;
+            }
+        }
+
+        <span class="comment">// Парсим 4 байта</span>
+        <span class="type">int</span> parsed = sscanf(input, <span class="string">"%hhx %hhx %hhx %hhx"</span>, &amp;bytes[0], &amp;bytes[1], &amp;bytes[2], &amp;bytes[3]);
+        
+        <span class="keyword">if</span> (parsed != 4) {
+            printf(<span class="string">"❌ Ошибка: Введите ровно 4 байта в HEX-формате (0-9, A-F).\n"</span>);
+            <span class="keyword">continue</span>;
+        }
+
+        <span class="comment">// --- Вариант 1: Прямой порядок (как ввели) ---</span>
+        <span class="type">float</span> speed1 = bytes_to_float_le(bytes);
+
+        <span class="comment">// --- Вариант 2: Обратный порядок ---</span>
+        <span class="type">uint8_t</span> reversed[4] = {bytes[3], bytes[2], bytes[1], bytes[0]};
+        <span class="type">float</span> speed2 = bytes_to_float_le(reversed);
+
+        <span class="comment">// Логика проверки адекватности (от 0.1 до 100 МБ/с и не NaN)</span>
+        <span class="type">int</span> valid1 = !isnan(speed1) &amp;&amp; speed1 &gt; 0.1f &amp;&amp; speed1 &lt; 100.0f;
+        <span class="type">int</span> valid2 = !isnan(speed2) &amp;&amp; speed2 &gt; 0.1f &amp;&amp; speed2 &lt; 100.0f;
+
+        <span class="keyword">if</span> (valid1) {
+            printf(<span class="string">"Skorost: %.2f Mb/s (poradok pramoi)\n\n"</span>, speed1);
+        } <span class="keyword">else if</span> (valid2) {
+            printf(<span class="string">"Skorost: %.2f Mb/s (poradok obratnii)\n\n"</span>, speed2);
+        } <span class="keyword">else</span> {
+            printf(<span class="string">"Ne udalos raspoznat. (Pramoi=%.2f, Obratnii=%.2f)\n\n"</span>, speed1, speed2);
+        }
+    }
+
+    printf(<span class="string">"\nVihod.\n"</span>);
+    <span class="keyword">return</span> 0;
+}</code></pre>
+
+        <h2>4. Результаты измерений</h2>
+        <p>Скорость передачи зависит от драйвера USB и операционной системы. Ниже приведены данные, полученные вами:</p>
+        <ul>
+            <li><strong>Ubuntu (Linux):</strong> ~37.4 МБ/с (драйвер <code>cdc_acm</code> работает эффективнее).</li>
+            <li><strong>Windows:</strong> ~19.1 МБ/с (драйвер <code>usbser.sys</code> имеет большие накладные расходы).</li>
+        </ul>
+
+        <div class="note">
+            <strong>Важно:</strong> Настройка "Скорость, бод: 9600" в терминале не влияет на реальную скорость. Виртуальный COM-порт (CDC) игнорирует этот параметр. Скорость ограничена только шиной USB HS (480 Мбит/с) и драйвером ОС.
+        </div>
+
+        <h2>5. Альтернатива: WinUSB vs Виртуальный COM-порт</h2>
+        <p>Если вам требуется преодолеть ограничение в 19 МБ/с на Windows, стоит рассмотреть отказ от профиля CDC в пользу прямого WinUSB.</p>
+        <table>
+            <thead>
+                <tr>
+                    <th>Критерий</th>
+                    <th>Виртуальный COM (CDC)</th>
+                    <th>WinUSB</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Драйвер ОС</td>
+                    <td>Стандартный (автоматически)</td>
+                    <td>Требует установки INF-файла или MS OS дескрипторов</td>
+                </tr>
+                <tr>
+                    <td>Скорость на Windows</td>
+                    <td>~19 МБ/с (ограничение <code>usbser.sys</code>)</td>
+                    <td>Обычно <b>значительно выше</b> (до 40-50 МБ/с)</td>
+                </tr>
+                <tr>
+                    <td>Границы данных</td>
+                    <td>Поток байтов (пакеты смешиваются)</td>
+                    <td>Пакетная передача (Transfer), границы сохраняются</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h2>6. Официальная документация</h2>
+        <ul>
+            <li><strong>AN0097: AT32 MCU USB Device Library Application Note</strong> — главный документ по USB-стеку.</li>
+            <li><strong>AN0185: (Hardware Document)</strong> — описывает внутреннее устройство USB (FIFO, регистры).</li>
+            <li><strong>AN0254: TinyUSB On AT32 Application Note</strong> — альтернативный кроссплатформенный стек.</li>
+        </ul>
+
+        <hr style="margin-top: 40px; border: 0; border-top: 1px solid var(--border-color);">
+        <p style="text-align: center; color: #888; font-size: 0.9em;">Проект AT32F405 USB HS Speed Test | Финальная сборка</p>
+    </div>
+</body>
+</html>
