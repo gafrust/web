@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QPI 4-4-4: AT32F405CCT7 ↔ XC7A35TFTG256-1 (64 КБ)</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #0b1220;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-2: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.55;
+  }
+  header {
+    padding: 28px 32px; background: linear-gradient(135deg,#0b1220,#1e293b);
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { margin: 0 0 6px; font-size: 22px; color: #fff; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  .layout { display: grid; grid-template-columns: 260px 1fr; max-width: 1500px; margin: 0 auto; }
+  nav {
+    position: sticky; top: 84px; align-self: start; height: calc(100vh - 84px);
+    overflow-y: auto; padding: 20px 16px; border-right: 1px solid var(--border);
+    background: #0d1526;
+  }
+  nav a {
+    display: block; color: var(--muted); text-decoration: none; padding: 7px 10px;
+    border-radius: 6px; font-size: 14px; margin-bottom: 2px;
+  }
+  nav a:hover, nav a.active { background: #1e293b; color: var(--accent); }
+  nav .group { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #64748b; margin: 14px 10px 6px; }
+  main { padding: 28px 36px 80px; max-width: 1200px; }
+  section { margin-bottom: 44px; scroll-margin-top: 100px; }
+  h2 { font-size: 20px; color: #fff; border-left: 4px solid var(--accent); padding-left: 12px; margin-top: 0; }
+  h3 { font-size: 16px; color: var(--accent); margin: 22px 0 8px; }
+  p, li { color: #cbd5e1; font-size: 14.5px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 18px; margin: 12px 0;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } nav { display: none; } .grid-2 { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #172033; color: var(--accent); }
+  code.inline {
+    background: #0b1220; border: 1px solid #273449; padding: 1px 6px; border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #93c5fd;
+  }
+  .code-wrap { position: relative; margin: 12px 0; }
+  pre {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 14px 16px; overflow-x: auto; font-size: 12.5px; line-height: 1.45;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #dbeafe; margin: 0;
+  }
+  .copy-btn {
+    position: absolute; top: 8px; right: 8px; background: #1e293b; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 6px; padding: 3px 9px; font-size: 11px;
+    cursor: pointer;
+  }
+  .copy-btn:hover { color: #fff; border-color: var(--accent); }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .b-ok { background: #052e16; color: #4ade80; border: 1px solid #166534; }
+  .b-warn { background: #451a03; color: #fbbf24; border: 1px solid #92400e; }
+  .b-err { background: #450a0a; color: #f87171; border: 1px solid #991b1b; }
+  .note { border-left: 4px solid var(--warn); background: #1c1917; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .critical { border-left: 4px solid var(--err); background: #1f1315; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .ok-box { border-left: 4px solid var(--accent-2); background: #0d1f17; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .diagram {
+    background: #0b1220; border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; font-family: ui-monospace, monospace; font-size: 12px; color: #94a3b8;
+    white-space: pre; overflow-x: auto;
+  }
+  .pin { color: #38bdf8; }
+  .arrow { color: #22c55e; }
+  .box { color: #f59e0b; }
+  footer { text-align: center; color: #64748b; font-size: 12px; padding: 30px 0; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Сопряжение AT32F405CCT7 ↔ XC7A35TFTG256-1 по QSPI (QPI 4-4-4, 64 КБ)</h1>
+  <p>Технический план, архитектура, код ПЛИС/МК, тестбенч, пошаговая отладка и инженерные ловушки</p>
+</header>
+
+<div class="layout">
+  <nav id="nav">
+    <div class="group">Обзор</div>
+    <a href="#arch">1. Архитектура проекта</a>
+    <a href="#proto">2. Протокол и формат кадра</a>
+    <a href="#pins">3. Распиновка и тактирование</a>
+    <div class="group">ПЛИС (XC7A35T)</div>
+    <a href="#fpga-code">4. Verilog-модуль slave</a>
+    <a href="#tb-code">5. Тестбенч ModelSim</a>
+    <a href="#do-code">6. Скрипт волн .do</a>
+    <div class="group">МК (AT32F405)</div>
+    <a href="#mcu-review">7. Разбор вашего кода</a>
+    <a href="#mcu-patch">8. Необходимые правки и main.c</a>
+    <div class="group">Отладка</div>
+    <a href="#debug">9. Пошаговый план отладки</a>
+    <a href="#pitfalls">10. Инженерные ловушки</a>
+  </nav>
+
+  <main>
+
+    <!-- 1. АРХИТЕКТУРА -->
+    <section id="arch">
+      <h2>1. Архитектура проекта</h2>
+      <p>Задача: МК <code class="inline">AT32F405CCT7</code> работает как QSPI-мастер в режиме <b>Command Port / QPI 4-4-4</b>, ПЛИС <code class="inline">XC7A35TFTG256-1</code> — как пользовательский slave, эмулирующий буфер 64 КБ (16384 × 32 бит). Обмен идёт пакетами: команда <code class="inline">0xAA</code> + 24-битный адрес + 65536 байт данных. На стороне МК приём данных выполняется через <b>DMA1 Channel 1 (P2M, Word)</b>, на стороне ПЛИС — через конечный автомат и вывод на <code class="inline">QD[3:0]</code> по заднему фронту SCK.</p>
+
+      <div class="diagram">
+<span class="box">┌──────────────────────────────┐</span>          <span class="arrow">SCK  (PB1)  ───────────────▶</span>          <span class="box">┌──────────────────────────────┐</span>
+<span class="box">│      AT32F405CCT7            │</span>          <span class="arrow">CS_N (PA2)  ───────────────▶</span>          <span class="box">│     XC7A35TFTG256-1          │</span>
+<span class="box">│                              │</span>          <span class="arrow">QD0  (PB0)  ◀─────────────▶</span>          <span class="box">│                              │</span>
+<span class="box">│  QSPI1 Command Port          │</span>          <span class="arrow">QD1  (PA7)  ◀─────────────▶</span>          <span class="box">│  qspi_slave_qpi444 (FSM)     │</span>
+<span class="box">│  QPI 4-4-4, Mode 0           │</span>          <span class="arrow">QD2  (PA6)  ◀─────────────▶</span>          <span class="box">│  Tri-state QD[3:0]           │</span>
+<span class="box">│  DMA1_CH1 (P2M, WORD)        │</span>          <span class="arrow">QD3  (PA1)  ◀─────────────▶</span>          <span class="box">│  buf_addr / buf_rdata        │</span>
+<span class="box">│  буфер: 65536 B (16384 W)    │</span>          <span class="arrow">GND        ────────────────</span>          <span class="box">│  BRAM / LUTRAM 64 KB         │</span>
+<span class="box">└──────────────────────────────┘</span>                                                   <span class="box">└──────────────────────────────┘</span>
+      </div>
+
+      <div class="card">
+        <h3>Поток данных</h3>
+        <ol>
+          <li>МК настраивает QSPI1 (QPI 4-4-4, Mode 0, делитель 8 → ~27 МГц; для первых тестов лучше больше) и DMA1_CH1 (P2M, Word, 16384 слова).</li>
+          <li>МК формирует команду <code class="inline">0xAA</code>, адрес <code class="inline">0x000000</code> и запускает Command Port с <code class="inline">data_counter = 65536</code>.</li>
+          <li>ПЛИС принимает наблы команды и адреса по <code class="inline">posedge sck</code>, переходит в фазу данных.</li>
+          <li>ПЛИС выдаёт наблы слов из буфера по <code class="inline">negedge sck</code>; МК выбирает их на <code class="inline">posedge sck</code> и через QSPI FIFO → DMA складывает в RAM.</li>
+          <li>После 16384 слов срабатывает <code class="inline">DMA1_FDT1_FLAG</code>, в обработчике ставится флаг завершения; МК отключает DMA-режим QSPI.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 2. ПРОТОКОЛ -->
+    <section id="proto">
+      <h2>2. Протокол и формат кадра</h2>
+      <table>
+        <tr><th>Фаза</th><th>Линии</th><th>Содержимое</th><th>Длина</th><th>Примечание</th></tr>
+        <tr><td>Команда</td><td>QD[3:0]</td><td><code class="inline">0xAA</code></td><td>1 байт (2 набла)</td><td>Старший набл первым: <code class="inline">0xA</code>, затем <code class="inline">0xA</code></td></tr>
+        <tr><td>Адрес</td><td>QD[3:0]</td><td>24 бита, байтовый адрес (для старта <code class="inline">0x000000</code>)</td><td>3 байта (6 наблов)</td><td>MSB nibble first</td></tr>
+        <tr><td>Dummy</td><td>—</td><td>0 циклов</td><td>0</td><td>Сразу данные</td></tr>
+        <tr><td>Данные</td><td>QD[3:0]</td><td>32-битные слова из буфера</td><td>65536 байт (16384 слова)</td><td>Порядок: byte0[7:4], byte0[3:0], byte1[7:4], ...</td></tr>
+      </table>
+
+      <div class="note">
+        <b>Порядок наблов.</b> В QPI каждый байт передаётся как два набла: сначала старший (биты 7:4), затем младший (3:0). Внутри набла <code class="inline">QD[3]</code> — старший бит, <code class="inline">QD[0]</code> — младший. Это нужно согласовать с распиновкой <code class="inline">IO0..IO3</code> на МК.
+      </div>
+
+      <h3>Временная диаграмма (Mode 0: CPOL=0, CPHA=0)</h3>
+      <div class="diagram">
+CS_N  ‾‾‾‾\____________________________________________________/‾‾‾‾
+SCK   ______/‾‾\__/‾‾\__/‾‾\__/‾‾\__ ... __/‾‾\__/‾‾\__/‾‾\______
+QD    ----[ nib0 ][ nib1 ][ nib2 ][ nib3 ] ...  [ nibN ][zzzz]
+           ↑      ↑      ↑      ↑                ↑
+        МК выставляет на negedge SCK; ПЛИС выбирает на posedge SCK
+        В фазе DATA ПЛИС выставляет на negedge SCK; МК выбирает на posedge SCK
+      </div>
+    </section>
+
+    <!-- 3. ПИНЫ -->
+    <section id="pins">
+      <h2>3. Распиновка и тактирование</h2>
+      <p>Согласно сгенерированному <code class="inline">wk_qspi.c</code> для AT32F405CCT7:</p>
+      <table>
+        <tr><th>Сигнал</th><th>Пин AT32</th><th>AF / MUX</th><th>Примечание</th></tr>
+        <tr><td>SCK</td><td>PB1</td><td>MUX_11</td><td>QSPI1_CLK</td></tr>
+        <tr><td>CS_N</td><td>PA2</td><td>MUX_11</td><td>Автоматический CS (auto_ispc)</td></tr>
+        <tr><td>IO0 (QD0)</td><td>PB0</td><td>MUX_11</td><td>Младший бит набла</td></tr>
+        <tr><td>IO1 (QD1)</td><td>PA7</td><td>MUX_11</td><td>—</td></tr>
+        <tr><td>IO2 (QD2)</td><td>PA6</td><td>MUX_13</td><td>Внимание: другой AF!</td></tr>
+        <tr><td>IO3 (QD3)</td><td>PA1</td><td>MUX_11</td><td>Старший бит набла</td></tr>
+      </table>
+      <div class="card">
+        <b>Тактирование:</b> HICK 8 МГц → PLL 216 МГц. В <code class="inline">wk_qspi.c</code> установлен <code class="inline">QSPI_CLK_DIV_8</code>, что даёт SCK ≈ 27 МГц. Для первых испытаний на макете/длинных проводах рекомендуется временно поставить <code class="inline">QSPI_CLK_DIV_16</code> или <code class="inline">DIV_32</code> (~6–13 МГц), а затем повышать.
+      </div>
+    </section>
+
+    <!-- 4. КОД ПЛИС -->
+    <section id="fpga-code">
+      <h2>4. Verilog-модуль QPI slave (XC7A35T)</h2>
+      <p>Исправленная версия: убраны множественные драйверы, FSM и счётчики обновляются только по <code class="inline">posedge sck</code>, вывод <code class="inline">qd_out/qd_oe</code> — только по <code class="inline">negedge sck</code>, данные берутся из <code class="inline">buf_rdata</code>.</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Копировать</button>
+<pre>// ============================================================
+// qspi_slave_qpi444.v
+// QPI 4-4-4 slave: komanda 0xAA + 24-bit adres + chtenie 64KB
+// Rezhim 0 (CPOL=0, CPHA=0).
+// Poryadok: MSB nibble pervyy, vnutri nibbla QD[3] = MSB.
+// ============================================================
+module qspi_slave_qpi444 #(
+    parameter BUF_AW   = 14,               // 2^14 slov = 64 KB
+    parameter CMD_READ = 8'hAA
+)(
+    input  wire        sck,
+    input  wire        cs_n,
+    inout  wire [3:0]  qd,
+
+    output wire [BUF_AW-1:0] buf_addr,
+    input  wire [31:0]       buf_rdata,
+
+    output reg         frame_done
+);
+
+    localparam NUM_WORDS = (1 << BUF_AW);
+
+    // trekhsostoyanoe upravlenie QD
+    reg  [3:0] qd_out;
+    reg        qd_oe;
+    assign qd = qd_oe ? qd_out : 4'bzzzz;
+
+    // sostoyaniya FSM
+    localparam S_IDLE = 3'd0,
+               S_CMD  = 3'd1,
+               S_ADDR = 3'd2,
+               S_DATA = 3'd3,
+               S_DONE = 3'd4;
+
+    reg [2:0]  state;
+    reg [3:0]  nib_cnt;
+    reg [3:0]  addr_nib_cnt;
+    reg [7:0]  cmd_shift;
+    reg [23:0] addr_shift;
+    reg [BUF_AW-1:0] word_cnt;
+    reg [2:0]  byte_cnt;                   // 0..7 nibbly vnutri 32-bit slova
+
+    // --------------------------------------------------------
+    // FSM i schetchiki: tolko po perednemu frontu SCK
+    // --------------------------------------------------------
+    always @(posedge sck or posedge cs_n) begin
+        if (cs_n) begin
+            state        <= S_IDLE;
+            nib_cnt      <= 4'd0;
+            addr_nib_cnt <= 4'd0;
+            cmd_shift    <= 8'd0;
+            addr_shift   <= 24'd0;
+            word_cnt     <= {BUF_AW{1'b0}};
+            byte_cnt     <= 3'd0;
+            frame_done   <= 1'b0;
+        end else begin
+            case (state)
+                S_IDLE: begin
+                    state        <= S_CMD;
+                    nib_cnt      <= 4'd1;
+                    cmd_shift    <= {4'b0000, qd};
+                    frame_done   <= 1'b0;
+                end
+
+                S_CMD: begin
+                    cmd_shift <= {cmd_shift[3:0], qd};
+                    if (nib_cnt == 4'd1) begin
+                        nib_cnt <= 4'd0;
+                        if ({cmd_shift[3:0], qd} == CMD_READ) begin
+                            state        <= S_ADDR;
+                            addr_shift   <= 24'd0;
+                            addr_nib_cnt <= 4'd0;
+                        end else begin
+                            state <= S_DONE;
+                        end
+                    end else begin
+                        nib_cnt <= nib_cnt + 4'd1;
+                    end
+                end
+
+                S_ADDR: begin
+                    addr_shift <= {addr_shift[19:0], qd};
+                    if (addr_nib_cnt == 4'd5) begin
+                        addr_nib_cnt <= 4'd0;
+                        state        <= S_DATA;
+                        word_cnt     <= {BUF_AW{1'b0}};
+                        byte_cnt     <= 3'd0;
+                    end else begin
+                        addr_nib_cnt <= addr_nib_cnt + 4'd1;
+                    end
+                end
+
+                S_DATA: begin
+                    if (byte_cnt == 3'd7) begin
+                        byte_cnt <= 3'd0;
+                        if (word_cnt == NUM_WORDS - 1) begin
+                            state      <= S_DONE;
+                            frame_done <= 1'b1;
+                        end else begin
+                            word_cnt <= word_cnt + 1'b1;
+                        end
+                    end else begin
+                        byte_cnt <= byte_cnt + 3'd1;
+                    end
+                end
+
+                S_DONE: begin
+                    // zhdyom podnyatiya CS
+                end
+
+                default: state <= S_IDLE;
+            endcase
+        end
+    end
+
+    // --------------------------------------------------------
+    // Vyvod QD: tolko po zadnemu frontu SCK
+    // --------------------------------------------------------
+    always @(negedge sck or posedge cs_n) begin
+        if (cs_n) begin
+            qd_oe  <= 1'b0;
+            qd_out <= 4'h0;
+        end else if (state == S_DATA) begin
+            qd_oe <= 1'b1;
+            // MSB nibble pervyy: byte0 = [7:0], dalee byte1 = [15:8], i.t.d.
+            case (byte_cnt)
+                3'd0: qd_out <= buf_rdata[7:4];
+                3'd1: qd_out <= buf_rdata[3:0];
+                3'd2: qd_out <= buf_rdata[15:12];
+                3'd3: qd_out <= buf_rdata[11:8];
+                3'd4: qd_out <= buf_rdata[23:20];
+                3'd5: qd_out <= buf_rdata[19:16];
+                3'd6: qd_out <= buf_rdata[31:28];
+                3'd7: qd_out <= buf_rdata[27:24];
+                default: qd_out <= 4'h0;
+            endcase
+        end else begin
+            qd_oe  <= 1'b0;
+            qd_out <= 4'h0;
+        end
+    end
+
+    // --------------------------------------------------------
+    // Adres BRAM: nomer slova = (baytovyy adres >> 2) + word_cnt
+    // --------------------------------------------------------
+    assign buf_addr = addr_shift[BUF_AW+1:2] + word_cnt;
+
+endmodule
+</pre>
+      </div>
+
+      <div class="card">
+        <h3>Как это работает</h3>
+        <ul>
+          <li><b>Трёхсостояние:</b> <code class="inline">assign qd = qd_oe ? qd_out : 4'bzzzz</code> — в фазах CMD/ADDR ПЛИС пассивна, чтобы не конфликтовать с МК.</li>
+          <li><b>Приём:</b> на <code class="inline">posedge sck</code> выбираются наблы команды (2 шт.) и адреса (6 шт.). После 6-го набла адреса FSM переходит в <code class="inline">S_DATA</code>.</li>
+          <li><b>Передача:</b> на <code class="inline">negedge sck</code> выставляется очередной набл слова из <code class="inline">buf_rdata</code>. МК выбирает его на следующем <code class="inline">posedge sck</code>.</li>
+          <li><b>Адрес буфера:</b> <code class="inline">buf_addr = addr_shift[BUF_AW+1:2] + word_cnt</code> — байтовый адрес сдвигается на 2, превращаясь в номер 32-битного слова.</li>
+          <li><b>Завершение:</b> после 16384-го слова (при <code class="inline">BUF_AW=14</code>) выставляется <code class="inline">frame_done</code>, <code class="inline">qd_oe</code> снимается, FSM уходит в <code class="inline">S_DONE</code>.</li>
+        </ul>
+      </div>
+      <div class="note">
+        <b>Синхронная BRAM.</b> Если вы используете Block RAM (1 такт задержки чтения), необходимо добавить prefetch: запрашивать <code class="inline">buf_addr</code> на 1–2 набла раньше и защёлкивать <code class="inline">buf_rdata</code> в промежуточный регистр. Текущий код рассчитан на комбинационное чтение (LUTRAM или распределённая память).
+      </div>
+    </section>
+
+    <!-- 5. ТЕСТБЕНЧ -->
+    <section id="tb-code">
+      <h2>5. Тестбенч ModelSim</h2>
+      <p>Проверяет приём команды <code class="inline">0xAA</code> и адреса <code class="inline">0x000000</code>, побайтовую/понабловую сверку данных с моделью буфера и корректное освобождение шины при неизвестной команде.</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Копировать</button>
+<pre>// ============================================================
+// tb_qspi_slave_qpi444.v
+// Testbench dlya qspi_slave_qpi444 (QPI 4-4-4, Mode 0)
+// ============================================================
+module tb_qspi_slave_qpi444;
+
+    parameter BUF_AW   = 2;                // 4 slova = 16 bayt (bystro)
+    parameter CMD_READ = 8'hAA;
+
+    localparam NUM_WORDS   = (1 << BUF_AW);
+    localparam NUM_NIBBLES = NUM_WORDS * 8;
+
+    reg         sck;
+    reg         cs_n;
+    reg  [3:0]  qd_tb_out;
+    reg         qd_tb_oe;
+    wire [3:0]  qd;
+
+    wire [BUF_AW-1:0] buf_addr;
+    wire [31:0]       buf_rdata;
+    wire              frame_done;
+
+    assign qd = qd_tb_oe ? qd_tb_out : 4'bzzzz;
+
+    // model bufera: 4 slova s testovym patternom
+    reg [31:0] mem [0:NUM_WORDS-1];
+    integer k;
+    initial begin
+        for (k = 0; k &lt; NUM_WORDS; k = k + 1)
+            mem[k] = 32'h11223344 + k;     // unikalnoe slovo
+    end
+    assign buf_rdata = mem[buf_addr];
+
+    qspi_slave_qpi444 #(
+        .BUF_AW  (BUF_AW),
+        .CMD_READ(CMD_READ)
+    ) dut (
+        .sck       (sck),
+        .cs_n      (cs_n),
+        .qd        (qd),
+        .buf_addr  (buf_addr),
+        .buf_rdata (buf_rdata),
+        .frame_done(frame_done)
+    );
+
+    localparam T_HALF = 25;                // period SCK = 50 ns -> 20 MHz
+    localparam T_SU   = 10;
+    localparam T_HD   = 15;
+
+    // otpravka odnogo nibbla ot MCU k DUT
+    task send_nibble(input [3:0] nib);
+        begin
+            qd_tb_oe  = 1'b1;
+            qd_tb_out = nib;
+            #(T_SU);
+            sck = 1'b1;                    // DUT vybiraet nibbl
+            #(T_HALF);
+            sck = 1'b0;
+            #(T_HD);
+        end
+    endtask
+
+    // priem odnogo nibbla ot DUT
+    task read_nibble(output [3:0] nib);
+        begin
+            #(T_SU);
+            sck = 1'b1;                    // MCU vybiraet nibbl
+            #1;
+            nib = qd;
+            #(T_HALF);
+            sck = 1'b0;                    // DUT vystavlyaet sleduyushchiy nibbl
+            #(T_HD);
+        end
+    endtask
+
+    task send_byte(input [7:0] b);
+        begin
+            send_nibble(b[7:4]);
+            send_nibble(b[3:0]);
+        end
+    endtask
+
+    task send_addr24(input [23:0] a);
+        begin
+            send_nibble(a[23:20]);
+            send_nibble(a[19:16]);
+            send_nibble(a[15:12]);
+            send_nibble(a[11:8]);
+            send_nibble(a[7:4]);
+            send_nibble(a[3:0]);
+        end
+    endtask
+
+    integer i;
+    integer err_cnt;
+    reg [3:0]  rx_nib;
+    reg [31:0] rx_word;
+    reg [31:0] exp_word;
+    integer    word_idx;
+
+    initial begin
+        sck       = 1'b0;
+        cs_n      = 1'b1;
+        qd_tb_out = 4'h0;
+        qd_tb_oe  = 1'b0;
+        err_cnt   = 0;
+
+        $display("TEST START: BUF_AW=%0d, NUM_WORDS=%0d, NUM_NIBBLES=%0d",
+                 BUF_AW, NUM_WORDS, NUM_NIBBLES);
+
+        #100;
+
+        // ----------------------------------------------------
+        // TEST 1: validnaya komanda 0xAA, adres 0x000000
+        // ----------------------------------------------------
+        $display("TEST 1: validnaya komanda 0xAA + adres 0x000000");
+        cs_n = 1'b0;
+        #(T_SU);
+
+        send_byte(CMD_READ);
+        send_addr24(24'h000000);
+
+        qd_tb_oe = 1'b0;
+        #(T_HD);
+
+        for (i = 0; i &lt; NUM_NIBBLES; i = i + 1) begin
+            read_nibble(rx_nib);
+
+            word_idx = i / 8;
+            // sobiraem slovo po nibblyam v poryadke MSB-first po baytam
+            case (i % 8)
+                0: rx_word[7:4]   = rx_nib;
+                1: rx_word[3:0]   = rx_nib;
+                2: rx_word[15:12] = rx_nib;
+                3: rx_word[11:8]  = rx_nib;
+                4: rx_word[23:20] = rx_nib;
+                5: rx_word[19:16] = rx_nib;
+                6: rx_word[31:28] = rx_nib;
+                7: rx_word[27:24] = rx_nib;
+            endcase
+
+            if ((i % 8) == 7) begin
+                exp_word = mem[word_idx];
+                if (rx_word !== exp_word) begin
+                    $display("  ERROR word %0d: rx=%h, exp=%h",
+                             word_idx, rx_word, exp_word);
+                    err_cnt = err_cnt + 1;
+                end else begin
+                    $display("  OK word %0d: %h", word_idx, rx_word);
+                end
+            end
+        end
+
+        #10;
+        if (frame_done !== 1'b1) begin
+            $display("ERROR: frame_done ne ustanovlen");
+            err_cnt = err_cnt + 1;
+        end else begin
+            $display("OK: frame_done = 1");
+        end
+
+        cs_n = 1'b1;
+        #100;
+
+        // ----------------------------------------------------
+        // TEST 2: neizvestnaya komanda 0x55
+        // ----------------------------------------------------
+        $display("TEST 2: nevalidnaya komanda 0x55");
+        cs_n = 1'b0;
+        #(T_SU);
+        send_byte(8'h55);
+        qd_tb_oe = 1'b0;
+        #(T_SU);
+
+        if (qd !== 4'bzzzz) begin
+            $display("ERROR: DUT upravlyaet shinoy pri neizvestnoy komande, qd=%h", qd);
+            err_cnt = err_cnt + 1;
+        end else begin
+            $display("OK: shina QD v Hi-Z pri neizvestnoy komande");
+        end
+
+        cs_n = 1'b1;
+        #100;
+
+        if (err_cnt == 0)
+            $display("TEST PASSED");
+        else
+            $display("TEST FAILED: err_cnt=%0d", err_cnt);
+
+        $finish;
+    end
+
+endmodule
+</pre>
+      </div>
+      <p>Для полного 64 КБ в тестбенче поменяйте <code class="inline">parameter BUF_AW = 14;</code>.</p>
+    </section>
+
+    <!-- 6. DO-СКРИПТ -->
+    <section id="do-code">
+      <h2>6. Скрипт волн для ModelSim</h2>
+      <p>Файл <code class="inline">vsim_qspi_wave.do</code> — группирует сигналы тестбенча и внутренности DUT, выставляет hex-отображение для шин и начальный зум.</p>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Копировать</button>
+<pre># ============================================================
+# Fayl: vsim_qspi_wave.do
+# Nastrojka voln dlya testbencha tb_qspi_slave_qpi444
+# ============================================================
+
+onerror {resume}
+quietly WaveActivateNextPane {} 0
+
+# -------------------- Signaly urovnya testbencha --------------------
+add wave -noupdate -divider {Testbench top}
+add wave -noupdate /tb_qspi_slave_qpi444/sck
+add wave -noupdate /tb_qspi_slave_qpi444/cs_n
+add wave -noupdate -radix hexadecimal /tb_qspi_slave_qpi444/qd
+add wave -noupdate -radix hexadecimal /tb_qspi_slave_qpi444/qd_tb_out
+add wave -noupdate /tb_qspi_slave_qpi444/qd_tb_oe
+add wave -noupdate -radix hexadecimal /tb_qspi_slave_qpi444/buf_addr
+add wave -noupdate -radix hexadecimal /tb_qspi_slave_qpi444/buf_rdata
+add wave -noupdate /tb_qspi_slave_qpi444/frame_done
+add wave -noupdate -radix hexadecimal /tb_qspi_slave_qpi444/rx_nib
+add wave -noupdate /tb_qspi_slave_qpi444/err_cnt
+add wave -noupdate /tb_qspi_slave_qpi444/i
+
+# -------------------- Vnutrennie signaly DUT --------------------
+add wave -noupdate -divider {DUT internal}
+add wave -noupdate /tb_qspi_slave_qpi444/dut/state
+add wave -noupdate /tb_qspi_slave_qpi444/dut/nib_cnt
+add wave -noupdate /tb_qspi_slave_qpi444/dut/addr_nib_cnt
+add wave -noupdate -radix hexadecimal /tb_qspi_slave_qpi444/dut/cmd_shift
+add wave -noupdate -radix hexadecimal /tb_qspi_slave_qpi444/dut/addr_shift
+add wave -noupdate /tb_qspi_slave_qpi444/dut/word_cnt
+add wave -noupdate /tb_qspi_slave_qpi444/dut/byte_cnt
+add wave -noupdate -radix hexadecimal /tb_qspi_slave_qpi444/dut/data_shift
+add wave -noupdate /tb_qspi_slave_qpi444/dut/qd_oe
+add wave -noupdate -radix hexadecimal /tb_qspi_slave_qpi444/dut/qd_out
+
+TreeUpdate [SetDefaultTree]
+WaveRestoreCursors {{Cursor 1} {0 ns} 0}
+quietly wave cursor active 1
+configure wave -namecolwidth 200
+configure wave -valuecolwidth 80
+configure wave -justifyvalue left
+configure wave -signalnamewidth 0
+configure wave -snapdistance 10
+configure wave -datasetprefix 0
+configure wave -rowmargin 4
+configure wave -childrowmargin 2
+configure wave -gridoffset 0
+configure wave -gridperiod 1
+configure wave -griddelta 40
+configure wave -timeline 0
+configure wave -timelineunits ns
+update
+WaveRestoreZoom {0 ns} {10000 ns}
+</pre>
+      </div>
+    </section>
+
+    <!-- 7. РАЗБОР КОДА МК -->
+    <section id="mcu-review">
+      <h2>7. Разбор вашего кода МК (AT32F405)</h2>
+      <p>В присланных файлах конфигурация QSPI и DMA выполнена верно, но есть несколько мест, без исправления которых обмен не пойдёт.</p>
+
+      <table>
+        <tr><th>Файл</th><th>Что уже сделано правильно</th><th>Что нужно исправить / добавить</th></tr>
+        <tr>
+          <td><code class="inline">wk_qspi.c</code></td>
+          <td>
+            SCK Mode 0; делитель 8; DMA-режим включён; порог FIFO RX = WORD08; auto ISPc (авто CS).
+          </td>
+          <td>
+            Для первых тестов поднять делитель (<code class="inline">QSPI_CLK_DIV_16</code> или <code class="inline">DIV_32</code>).
+          </td>
+        </tr>
+        <tr>
+          <td><code class="inline">wk_dma.c</code></td>
+          <td>
+            Направление P2M, ширина слова WORD и для периферии, и для памяти; inc memory = TRUE, inc periph = FALSE; DMAMUX = QSPI1; включены прерывания FDT и DTERR.
+          </td>
+          <td>
+            <b>Критично:</b> <code class="inline">buffer_size</code> в <code class="inline">wk_dma_channel_config</code> имеет тип <code class="inline">uint16_t</code>. Значение 16384 помещается, а вот 65536 — переполнится в 0. Поэтому 16384 (слова) — правильно, но следите, чтобы нигде не подставили 65536.
+          </td>
+        </tr>
+        <tr>
+          <td><code class="inline">at32f402_405_wk_config.h</code></td>
+          <td>
+            <code class="inline">DMA1_CHANNEL1_BUFFER_SIZE = 16384</code> — верно для 64 КБ в словах.
+          </td>
+          <td>
+            <span class="badge b-err">ОШИБКА</span> <code class="inline">DMA1_CHANNEL1_MEMORY_BASE_ADDR = 0</code>. Это адрес <code class="inline">0x00000000</code>, а не RAM. Нужно указать адрес реального буфера в SRAM (например, <code class="inline">0x20000000</code>) или заменить макрос на адрес глобального массива.
+          </td>
+        </tr>
+        <tr>
+          <td><code class="inline">main.c</code></td>
+          <td>
+            Порядок инициализации: clock → periph → nvic → timebase → qspi → dma → config → enable.
+          </td>
+          <td>
+            Не объявлен буфер приёма; не сформирована и не запущена QSPI-команда (<code class="inline">qspi_cmd_operation_kick</code>); нет ожидания завершения DMA и отключения DMA-режима QSPI после приёма.
+          </td>
+        </tr>
+        <tr>
+          <td><code class="inline">at32f402_405_int.c</code></td>
+          <td>
+            Обработчик <code class="inline">DMA1_Channel1_IRQHandler</code> очищает <code class="inline">DMA1_FDT1_FLAG</code> и <code class="inline">DMA1_DTERR1_FLAG</code>.
+          </td>
+          <td>
+            Внутри <code class="inline">DMA1_FDT1_FLAG</code> нужно выставить пользовательский флаг <code class="inline">qspi_rx_done = 1</code> (и при необходимости отключить DMA/QSPI). Иначе главный цикл не узнает о завершении.
+          </td>
+        </tr>
+      </table>
+    </section>
+
+    <!-- 8. ПРАВКИ И MAIN -->
+    <section id="mcu-patch">
+      <h2>8. Необходимые правки и итоговый main.c</h2>
+
+      <h3>8.1. at32f402_405_wk_config.h</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Копировать</button>
+<pre>/* add user code begin dma define */
+extern uint32_t qspi_rx_buf[DMA1_CHANNEL1_BUFFER_SIZE];
+
+#define DMA1_CHANNEL1_BUFFER_SIZE        16384u   // 64 KB / 4 (Word)
+#define DMA1_CHANNEL1_MEMORY_BASE_ADDR   ((uint32_t)qspi_rx_buf)
+/* add user code end dma define */
+</pre>
+      </div>
+      <p>Важно: <code class="inline">extern</code> должен идти после определения размера или используйте явное число <code class="inline">16384</code> в объявлении массива.</p>
+
+      <h3>8.2. at32f402_405_int.c (обработчик DMA)</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Копировать</button>
+<pre>/* add user code begin external variables */
+extern volatile uint8_t qspi_rx_done;
+/* add user code end external variables */
+
+void DMA1_Channel1_IRQHandler(void)
+{
+  /* add user code begin DMA1_Channel1_IRQ 0 */
+
+  /* add user code end DMA1_Channel1_IRQ 0 */
+
+  if(dma_interrupt_flag_get(DMA1_FDT1_FLAG) != RESET)
+  {
+    /* add user code begin DMA1_FDT1_FLAG */
+    dma_flag_clear(DMA1_FDT1_FLAG);
+    dma_channel_enable(DMA1_CHANNEL1, FALSE); // ostanovit kanal
+    qspi_rx_done = 1;
+    /* add user code end DMA1_FDT1_FLAG */
+  }
+
+  if(dma_interrupt_flag_get(DMA1_DTERR1_FLAG) != RESET)
+  {
+    /* add user code begin DMA1_DTERR1_FLAG */
+    dma_flag_clear(DMA1_DTERR1_FLAG);
+    // TODO: obrabotka oshibki (svetodiod / log)
+    /* add user code end DMA1_DTERR1_FLAG */
+  }
+
+  /* add user code begin DMA1_Channel1_IRQ 1 */
+
+  /* add user code end DMA1_Channel1_IRQ 1 */
+}
+</pre>
+      </div>
+
+      <h3>8.3. main.c — добавление буфера, команды QSPI и ожидания</h3>
+      <div class="code-wrap">
+        <button class="copy-btn" onclick="copyCode(this)">Копировать</button>
+<pre>/* private variables ---------------------------------------------------------*/
+/* add user code begin private variables */
+uint32_t qspi_rx_buf[16384] __attribute__((aligned(4))); // 64 KB
+volatile uint8_t qspi_rx_done = 0;
+/* add user code end private variables */
+
+int main(void)
+{
+  /* system clock config. */
+  wk_system_clock_config();
+
+  /* config periph clock. */
+  wk_periph_clock_config();
+
+  /* nvic config. */
+  wk_nvic_config();
+
+  /* timebase config */
+  wk_timebase_init();
+
+  /* init qspi1 function. */
+  wk_qspi1_init();
+
+  /* init dma1 channel1 */
+  wk_dma1_channel1_init();
+
+  /* config dma channel transfer parameter */
+  wk_dma_channel_config(DMA1_CHANNEL1,
+                        (uint32_t)&QSPI1->dt,
+                        (uint32_t)qspi_rx_buf,
+                        16384u);
+  dma_channel_enable(DMA1_CHANNEL1, TRUE);
+
+  /* add user code begin 2 */
+  qspi_cmd_type qspi_cmd;
+
+  qspi_cmd_struct_init(&qspi_cmd);
+  qspi_cmd.instruction_code   = 0xAA;
+  qspi_cmd.instruction_length = QSPI_CMD_8_BITS;
+  qspi_cmd.address_code       = 0x000000;
+  qspi_cmd.address_length     = QSPI_ADDRESS_24_BITS;
+  qspi_cmd.operation_mode     = QSPI_OPERATE_MODE_444;   // QPI 4-4-4
+  qspi_cmd.dummy_cycle_num    = QSPI_DUMMY_CYCLE_0;
+  qspi_cmd.data_counter       = 65536;                   // bayty
+  qspi_cmd.qspi_func          = QSPI_FUNC_READ;
+
+  qspi_cmd_operation_kick(QSPI1, &qspi_cmd);
+  /* add user code end 2 */
+
+  while(1)
+  {
+    /* add user code begin 3 */
+    if (qspi_rx_done)
+    {
+      qspi_rx_done = 0;
+
+      /* zhdem zaversheniya komandy QSPI (flag CMDSTS) */
+      while(qspi_flag_get(QSPI1, QSPI_CMDSTS_FLAG) == RESET);
+      qspi_flag_clear(QSPI1, QSPI_CMDSTS_FLAG);
+
+      /* OBYAZATELNO: otklyuchit DMA-rezhim QSPI posle priema */
+      qspi_dma_enable(QSPI1, FALSE);
+
+      /* Teper dannye v qspi_rx_buf[0..16383] (ili [0..65535] po baytam) */
+      // TODO: obrabotka / proverka
+    }
+    /* add user code end 3 */
+  }
+}
+</pre>
+      </div>
+      <div class="ok-box">
+        <b>Важно по порядку.</b> DMA-канал включается <u>до</u> <code class="inline">qspi_cmd_operation_kick</code>: он будет ждать запросов от QSPI FIFO. После завершения обязательно вызывайте <code class="inline">qspi_dma_enable(QSPI1, FALSE)</code>, иначе следующая команда QSPI может работать некорректно.
+      </div>
+    </section>
+
+    <!-- 9. ОТЛАДКА -->
+    <section id="debug">
+      <h2>9. Пошаговый план отладки</h2>
+
+      <div class="card">
+        <h3>Этап 0. Симуляция ПЛИС (ModelSim)</h3>
+        <ol>
+          <li>Запустить <code class="inline">tb_qspi_slave_qpi444</code> при <code class="inline">BUF_AW = 2</code> (16 байт).</li>
+          <li>Убедиться, что лог заканчивается <code class="inline">TEST PASSED</code>.</li>
+          <li>В волнах проверить: <code class="inline">cmd_shift</code> = 0xAA; <code class="inline">addr_shift</code> = 0; слова <code class="inline">11223344..11223347</code>; <code class="inline">frame_done</code> = 1; при команде 0x55 шина в <code class="inline">zzzz</code>.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h3>Этап 1. Подготовка железа и минимальная частота</h3>
+        <ol>
+          <li>Проверить общий GND, питание банков LVCMOS33, отсутствие КЗ на QD.</li>
+          <li>Сверить пины FTG256 в XDC с реальной платой.</li>
+          <li>В Work Bench / <code class="inline">wk_qspi.c</code> выставить <code class="inline">QSPI_CLK_DIV_32</code> (~6.75 МГц).</li>
+          <li>Временно сократить объём: <code class="inline">data_counter = 16</code>, DMA buffer = 4 слова.</li>
+          <li>В ПЛИС использовать тестовый паттерн <code class="inline">mem[k] = 32'h11223344 + k</code>.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h3>Этап 2. Проверка CS, SCK и направления шины</h3>
+        <ol>
+          <li>Логический анализатор/осциллограф: CS_N падает, появляются такты SCK.</li>
+          <li>На первом такте МК выставляет QD = 0xA (старший набл 0xAA).</li>
+          <li><b>Критично:</b> в фазах CMD/ADDR ПЛИС не должна драйвить QD (Hi-Z). Если искажения — проверить <code class="inline">qd_oe</code>.</li>
+          <li>Подтвердить, что ПЛИС выбирает на <code class="inline">posedge SCK</code>, а МК — стабилен на этом фронте.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h3>Этап 3. Захват внутренних сигналов ПЛИС (ILA / SignalTap)</h3>
+        <p>Добавить в ILA: <code class="inline">state, nib_cnt, addr_nib_cnt, cmd_shift, addr_shift, word_cnt, byte_cnt, qd_oe, qd_out</code>.</p>
+        <ul>
+          <li>После 2 наблов команды: <code class="inline">cmd_shift == 0xAA</code>.</li>
+          <li>После 6 наблов адреса: <code class="inline">addr_shift == 0</code>, <code class="inline">state == S_DATA</code>.</li>
+          <li>Если <code class="inline">cmd_shift</code> неверный — проблема в фазе (posedge/negedge) или перепутаны линии QD0..QD3.</li>
+          <li>Если FSM застрял в S_CMD/S_ADDR — проверить счётчики наблов и сброс по CS.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h3>Этап 4. Чтение короткого блока (16 байт)</h3>
+        <ol>
+          <li>В МК дождаться <code class="inline">qspi_rx_done</code> и проверить буфер в отладчике.</li>
+          <li>Ожидаемые слова: <code class="inline">0x11223344..0x11223347</code>.</li>
+          <li>Если все <code class="inline">0xFF</code> — ПЛИС не вышла в S_DATA или <code class="inline">qd_oe = 0</code>.</li>
+          <li>Если сдвиг на набл — неверная фаза/порядок наблов.</li>
+          <li>Если верно только первое слово, дальше мусор — вопрос с обновлением <code class="inline">buf_addr/buf_rdata</code> (для синхронной BRAM нужен prefetch).</li>
+          <li>Убедиться, что DMA сделал ровно 4 переноса слова, и вызван <code class="inline">qspi_dma_enable(QSPI1, FALSE)</code>.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h3>Этап 5. Завершение кадра и освобождение шины</h3>
+        <ol>
+          <li>На последнем набле <code class="inline">qd_oe</code> уходит в 0, <code class="inline">frame_done = 1</code>.</li>
+          <li>МК поднимает CS_N, ПЛИС сбрасывается в S_IDLE.</li>
+          <li>Проверить, что нет конфликта драйверов QD после CS_N = 1.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h3>Этап 6. Увеличение длины до 64 КБ</h3>
+        <ol>
+          <li><code class="inline">data_counter = 65536</code>, DMA buffer = 16384 слова.</li>
+          <li>Заменить тестовый паттерн на реальный буфер (BRAM/LUTRAM).</li>
+          <li>Проверить: <code class="inline">word_cnt</code> доходит до 16383; контрольные слова в начале/середине/конце совпадают; <code class="inline">frame_done</code> поднимается один раз.</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h3>Этап 7. Повышение частоты</h3>
+        <ol>
+          <li>2 → 5 → 10 → 20 → 27 МГц.</li>
+          <li>При ошибках: добавить <code class="inline">set_input_delay/set_output_delay</code> в XDC; проверить задержку qd_out/qd_oe на negedge; для синхронной BRAM — prefetch.</li>
+          <li>Повторить прогон 16 B → 256 B → 4 КБ → 64 КБ на каждой частоте.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 10. ЛОВУШКИ -->
+    <section id="pitfalls">
+      <h2>10. Инженерные и программные ловушки</h2>
+
+      <div class="critical">
+        <b>1. uint16_t buffer_size в wk_dma_channel_config.</b><br>
+        Функция принимает <code class="inline">uint16_t buffer_size</code>. Если подставить 65536 (байты), значение переполнится в 0, и DMA не запустится. Правильно: 16384 слова (при MSIZE=Word).
+      </div>
+
+      <div class="critical">
+        <b>2. MEMORY_BASE_ADDR = 0.</b><br>
+        В <code class="inline">at32f402_405_wk_config.h</code> по умолчанию 0. Это адрес флеш-памяти, а не RAM. Нужно указать адрес массива <code class="inline">qspi_rx_buf</code>, выровненный на 4 байта.
+      </div>
+
+      <div class="critical">
+        <b>3. Множественные драйверы в Verilog.</b><br>
+        Нельзя присваивать <code class="inline">state</code>, <code class="inline">word_cnt</code>, <code class="inline">qd_oe</code> в двух always-блоках (posedge и negedge). Vivado отклонит синтез. В исправленном модуле FSM и счётчики — только по posedge, вывод — только по negedge.
+      </div>
+
+      <div class="warn note">
+        <b>4. Синхронная BRAM и prefetch.</b><br>
+        Если буфер на Block RAM с 1-тактовой задержкой, <code class="inline">buf_rdata</code> отстаёт от <code class="inline">buf_addr</code>. Нужно запрашивать адрес на 1–2 набла раньше и защёлкивать данные в регистр. Иначе первое слово каждого 32-битного слова будет «старым».
+      </div>
+
+      <div class="warn note">
+        <b>5. Порядок QD0..QD3.</b><br>
+        AT32: IO0 = младший бит набла, IO3 = старший. Если линии перепутаны, наблы «переворачиваются» (0xA → 0x5). Команда 0xAA симметрична и маскирует ошибку, но адрес и данные проявят её сразу.
+      </div>
+
+      <div class="warn note">
+        <b>6. Отключение DMA-режима QSPI.</b><br>
+        После завершения 64 КБ обязательно <code class="inline">qspi_dma_enable(QSPI1, FALSE)</code>, иначе последующие команды QSPI могут пойти некорректно (эррата/особенность контроллера).
+      </div>
+
+      <div class="warn note">
+        <b>7. Выравнивание буфера.</b><br>
+        <code class="inline">uint32_t qspi_rx_buf[16384] __attribute__((aligned(4)))</code> — обязательно. DMA с MSIZE=Word требует 4-байтового выравнивания адреса памяти.
+      </div>
+
+      <div class="warn note">
+        <b>8. Адрес в ПЛИС — байтовый или словный?</b><br>
+        В модуле <code class="inline">buf_addr = addr_shift[BUF_AW+1:2] + word_cnt</code> предполагает, что МК передаёт <u>байтовый</u> адрес. Для старта 0x000000 это не критично, но при ненулевом адресе нужно согласовать семантику.
+      </div>
+
+      <div class="ok-box">
+        <b>9. Частота на первых шагах.</b><br>
+        Делитель 8 при 216 МГц даёт ~27 МГц — на макетке и длинных проводах это может быть много. Начните с DIV_32 (~6.75 МГц), затем повышайте.
+      </div>
+
+      <div class="ok-box">
+        <b>10. Проверка на коротком блоке.</b><br>
+        Не начинайте сразу с 64 КБ. 16 байт (4 слова) позволяют за минуты локализовать проблему: фаза, порядок наблов, адресация, завершение.
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  Документ сформирован для проекта AT32F405CCT7 ↔ XC7A35TFTG256-1 (QSPI QPI 4-4-4, 64 КБ). Сохраните как HTML и открывайте локально.
+</footer>
+
+<script>
+  function copyCode(btn) {
+    const pre = btn.parentElement.querySelector('pre');
+    navigator.clipboard.writeText(pre.innerText).then(() => {
+      const old = btn.textContent;
+      btn.textContent = 'Скопировано!';
+      setTimeout(() => btn.textContent = old, 1200);
+    });
+  }
+
+  // Подсветка активного пункта меню
+  const links = document.querySelectorAll('#nav a');
+  const sections = [...document.querySelectorAll('section')];
+  window.addEventListener('scroll', () => {
+    let cur = '';
+    for (const s of sections) {
+      if (window.scrollY >= s.offsetTop - 120) cur = s.id;
+    }
+    links.forEach(a => {
+      a.classList.toggle('active', a.getAttribute('href') === '#' + cur);
+    });
+  });
+</script>
+</body>
+</html>
