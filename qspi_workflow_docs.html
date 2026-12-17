@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QPI 4-4-4: алгоритм разработки и путеводитель по документации</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-2: #0b1220;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-2: #22c55e;
+    --warn: #f59e0b;
+    --err: #ef4444;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    background: var(--bg); color: var(--text); line-height: 1.55;
+  }
+  header {
+    padding: 28px 32px; background: linear-gradient(135deg,#0b1220,#1e293b);
+    border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10;
+  }
+  header h1 { margin: 0 0 6px; font-size: 22px; color: #fff; }
+  header p { margin: 0; color: var(--muted); font-size: 14px; }
+  .layout { display: grid; grid-template-columns: 270px 1fr; max-width: 1500px; margin: 0 auto; }
+  nav {
+    position: sticky; top: 84px; align-self: start; height: calc(100vh - 84px);
+    overflow-y: auto; padding: 20px 16px; border-right: 1px solid var(--border);
+    background: #0d1526;
+  }
+  nav a {
+    display: block; color: var(--muted); text-decoration: none; padding: 7px 10px;
+    border-radius: 6px; font-size: 14px; margin-bottom: 2px;
+  }
+  nav a:hover, nav a.active { background: #1e293b; color: var(--accent); }
+  nav .group { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #64748b; margin: 14px 10px 6px; }
+  main { padding: 28px 36px 80px; max-width: 1200px; }
+  section { margin-bottom: 44px; scroll-margin-top: 100px; }
+  h2 { font-size: 20px; color: #fff; border-left: 4px solid var(--accent); padding-left: 12px; margin-top: 0; }
+  h3 { font-size: 16px; color: var(--accent); margin: 22px 0 8px; }
+  h4 { font-size: 14px; color: var(--accent-2); margin: 18px 0 6px; }
+  p, li { color: #cbd5e1; font-size: 14.5px; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 18px; margin: 12px 0;
+  }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } nav { display: none; } .grid-2 { grid-template-columns: 1fr; } }
+  table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
+  th, td { border: 1px solid var(--border); padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #172033; color: var(--accent); }
+  code.inline {
+    background: #0b1220; border: 1px solid #273449; padding: 1px 6px; border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #93c5fd;
+  }
+  pre {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 14px; overflow-x: auto; font-size: 12.5px; line-height: 1.45;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #dbeafe; margin: 10px 0;
+  }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .b-ok { background: #052e16; color: #4ade80; border: 1px solid #166534; }
+  .b-warn { background: #451a03; color: #fbbf24; border: 1px solid #92400e; }
+  .b-err { background: #450a0a; color: #f87171; border: 1px solid #991b1b; }
+  .note { border-left: 4px solid var(--warn); background: #1c1917; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .critical { border-left: 4px solid var(--err); background: #1f1315; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .ok-box { border-left: 4px solid var(--accent-2); background: #0d1f17; padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 12px 0; }
+  .steps { counter-reset: step; list-style: none; padding: 0; }
+  .steps > li {
+    position: relative; padding: 10px 12px 10px 52px; margin-bottom: 8px;
+    background: #172033; border: 1px solid var(--border); border-radius: 8px;
+  }
+  .steps > li::before {
+    counter-increment: step; content: counter(step);
+    position: absolute; left: 12px; top: 10px; width: 26px; height: 26px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--accent); color: #0b1220; font-weight: 700; border-radius: 50%;
+  }
+  .doc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .doc-grid { grid-template-columns: 1fr; } }
+  .doc-card {
+    background: #172033; border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .doc-card h4 { margin-top: 0; color: #fbbf24; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
+  .doc-card .meta { color: #64748b; font-size: 12px; margin-bottom: 8px; }
+  .doc-card ul { margin: 6px 0 0; padding-left: 18px; }
+  .doc-card li { font-size: 13px; margin-bottom: 4px; }
+  .search-tip {
+    background: #0d1f17; border: 1px dashed #166534; color: #4ade80;
+    padding: 8px 12px; border-radius: 6px; font-size: 13px; margin-top: 8px;
+  }
+  footer { text-align: center; color: #64748b; font-size: 12px; padding: 30px 0; border-top: 1px solid var(--border); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Алгоритм разработки QPI 4-4-4 и путеводитель по документации</h1>
+  <p>Как инженер проектирует ПЛИС и МК, как решение было синтезировано, и какие разделы AT32F405 / Xilinx открыть первыми</p>
+</header>
+
+<div class="layout">
+  <nav id="nav">
+    <div class="group">Алгоритм разработки</div>
+    <a href="#fpga-algo">1. ПЛИС: шаги разработки</a>
+    <a href="#mcu-algo">2. МК: шаги разработки</a>
+    <a href="#how-i-did">3. Как это сделал я</a>
+    <div class="group">Документация AT32F405</div>
+    <a href="#ref-manual">4. Reference Manual</a>
+    <a href="#errata">5. Errata Sheet</a>
+    <a href="#an-notes">6. AN0179 и AN0088</a>
+    <div class="group">Документация Xilinx</div>
+    <a href="#ug949">7. UG949</a>
+    <a href="#pg153">8. PG153 и UG1292</a>
+    <div class="group">Итог</div>
+    <a href="#order">9. Порядок действий и Tcl</a>
+  </nav>
+
+  <main>
+
+    <!-- 1. ПЛИС АЛГОРИТМ -->
+    <section id="fpga-algo">
+      <h2>1. ПЛИС (XC7A35T): как бы писал инженер</h2>
+      <p>Ниже — пошаговый алгоритм разработки ведомого QPI 4-4-4 slave. На каждом шаге указано, какие документы нужны.</p>
+
+      <ol class="steps">
+        <li>
+          <b>Понять роль.</b> ПЛИС — <u>ведомый</u> (slave), «прикидывается» QSPI-памятью: принимает команду, адрес и выдаёт данные. Ключевой вопрос — формат кадра. Вместо стандартной JEDEC-команды <code class="inline">0xEB</code> проще <b>определить свою</b> (например, <code class="inline">0xAA</code>) и договориться с МК о нулевом dummy.
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">общие спецификации QSPI, app notes производителей</div>
+              <ul>
+                <li>JEDEC-подобные описания QSPI</li>
+                <li>UG949 — методология Xilinx (RTL, тактирование, планировка выводов)</li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li>
+          <b>Определить временные параметры и фазу.</b> CPOL/CPHA (Mode 0), на каком фронте ПЛИС <b>выбирает</b> данные (<code class="inline">posedge SCK</code>), на каком <b>выдаёт</b> (<code class="inline">negedge SCK</code>). МК в Mode 0 тоже выбирает на переднем фронте. Ошибка — данные сдвинуты на полтакта.
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">даташиты на МК (раздел QSPI Timing) + общие диаграммы</div>
+              <ul>
+                <li>AT32F405 Reference Manual — раздел QSPI</li>
+                <li>Пример Microchip: в Mode 0 выборка может быть по спадающему фронту</li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li>
+          <b>Нарисовать FSM.</b> Состояния: <code class="inline">IDLE → CMD → ADDR → DATA → DONE</code>. Счётчики: <code class="inline">nib_cnt</code> (наблы внутри байта), <code class="inline">addr_nib_cnt</code> (6 наблов адреса), <code class="inline">word_cnt</code> (32-битные слова), <code class="inline">byte_cnt</code> (наблы внутри слова). <b>Не смешивать тактовые домены:</b> FSM и счётчики — только по <code class="inline">posedge SCK</code>, вывод <code class="inline">qd_out/qd_oe</code> — только по <code class="inline">negedge SCK</code>. Иначе Vivado выдаст multiple drivers.
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">UG949 — валидация RTL и constraints до синтеза</div>
+              <ul>
+                <li>Открытые примеры Verilog QSPI slave (tri-state, FSM)</li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li>
+          <b>Реализовать tri-state и интерфейс буфера.</b> <code class="inline">assign qd = qd_oe ? qd_out : 4'bzzzz;</code> — в CMD/ADDR ПЛИС пассивна, в DATA драйвит. Буфер: либо комбинационное чтение (<code class="inline">assign buf_rdata = mem[buf_addr]</code>), либо синхронная BRAM с prefetch. Для 64 КБ (16384 × 32) лучше BRAM, но нужен prefetch, иначе первое слово каждого 32-битного слова будет «старым».
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">UG949 — планирование BRAM и SelectIO</div>
+              <ul>
+                <li>SelectIO User Guide — временные ограничения</li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li>
+          <b>Написать тестбенч и прогнать в ModelSim.</b> Подать <code class="inline">0xAA</code>, адрес <code class="inline">0x000000</code>, прочитать <code class="inline">NUM_NIBBLES</code> наблов и <b>сверить каждое слово</b> с моделью памяти. Отдельный тест — команда <code class="inline">0x55</code>: шина должна остаться в <code class="inline">zzzz</code>. Только после <code class="inline">TEST PASSED</code> — на железо.
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">UG949 — симуляция до синтеза</div>
+              <ul>
+                <li>Примеры тестбенчей для QSPI slave</li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li>
+          <b>Синтез, реализация, ограничения.</b> В XDC задать пины, IOSTANDARD, при необходимости <code class="inline">set_input_delay</code> / <code class="inline">set_output_delay</code> относительно <code class="inline">sck</code>. На первых порах можно без них, но при повышении частоты они понадобятся.
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">UG949 — design closure, constraints</div>
+              <ul>
+                <li>Примеры ограничений для SPI/QSPI на SelectIO</li>
+              </ul>
+            </div>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <!-- 2. МК АЛГОРИТМ -->
+    <section id="mcu-algo">
+      <h2>2. МК (AT32F405): как бы писал инженер</h2>
+      <p>Ниже — алгоритм разработки стороны МК: QSPI1 Command Port + DMA1 Channel 1.</p>
+
+      <ol class="steps">
+        <li>
+          <b>Изучить возможности QSPI и ограничения.</b> Главное: в Command Port при DMA P2M <b>MSIZE = Word</b>, а длина данных <b>кратна 4</b>. Это не рекомендация, а жёсткое требование эрраты.
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">Errata Sheet AT32F402/405 (раздел 1.4 QSPI)</div>
+              <ul>
+                <li>AN0088 — QSPI Application Note</li>
+                <li>Reference Manual — глава QSPI</li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li>
+          <b>Разобраться с DMAMUX.</b> QSPI1 привязан к DMAMUX с <b>ID = 40</b>. Нужно включить DMAMUX и записать этот ID в канал. Без этого DMA «не услышит» запросы от QSPI.
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">DMA Usage Guide для AT32F402/405</div>
+              <ul>
+                <li>Таблица DMAMUX request ID (QSPI1 = 40)</li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li>
+          <b>Настроить QSPI в Command Port.</b> Через Work Bench или вручную: <code class="inline">QSPI_OPERATE_MODE_444</code>, SCK Mode 0, делитель (для старта — побольше), порог FIFO, включить DMA-режим QSPI. Сформировать команду: <code class="inline">instruction_code = 0xAA</code>, <code class="inline">address_code = 0x000000</code>, <code class="inline">data_counter = 65536</code>, <code class="inline">qspi_func = QSPI_FUNC_READ</code>.
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">AN0088 — примеры настройки Command Port</div>
+              <ul>
+                <li>Reference Manual — регистры QSPI</li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li>
+          <b>Настроить DMA-канал.</b> Направление P2M, ширина Word и для периферии, и для памяти, инкремент памяти включён, периферии — выключен. <b>Критично:</b> в <code class="inline">wk_dma_channel_config</code> длина имеет тип <code class="inline">uint16_t</code>. Передавать нужно <b>16384</b> (слова), а не 65536 (байты), иначе переполнение в 0. Адрес памяти — не 0, а адрес массива <code class="inline">qspi_rx_buf</code>, выровненного на 4 байта.
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">DMA Usage Guide, Reference Manual (DMA)</div>
+              <ul>
+                <li>Ваш сгенерированный <code class="inline">wk_dma.c</code></li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li>
+          <b>Обработка завершения.</b> В <code class="inline">DMA1_Channel1_IRQHandler</code> при <code class="inline">DMA1_FDT1_FLAG</code> выставить пользовательский флаг <code class="inline">qspi_rx_done</code>. В главном цикле дождаться его, затем дождаться <code class="inline">QSPI_CMDSTS_FLAG</code>, сбросить его и <b>обязательно</b> вызвать <code class="inline">qspi_dma_enable(QSPI1, FALSE)</code>. После этого данные в буфере.
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">Reference Manual (флаги QSPI и DMA)</div>
+              <ul>
+                <li>Ваш <code class="inline">at32f402_405_int.c</code></li>
+              </ul>
+            </div>
+          </div>
+        </li>
+        <li>
+          <b>Отладка по шагам.</b> Сначала 16 байт (4 слова), потом 256, 4 КБ, 64 КБ. Начинать с низкой частоты (DIV_16 или DIV_32). Проверять логическим анализатором: CS_N, SCK, QD. Затем — внутренние сигналы ПЛИС через ILA. И только потом повышать частоту.
+          <div class="doc-grid" style="margin-top:10px">
+            <div class="doc-card">
+              <h4>Документы</h4>
+              <div class="meta">UG949 (отладка на железе), AN0088</div>
+              <ul>
+                <li>Примеры из AN0088</li>
+              </ul>
+            </div>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <!-- 3. КАК ЭТО СДЕЛАЛ Я -->
+    <section id="how-i-did">
+      <h2>3. Как это сделал я и откуда взял информацию</h2>
+      <p>Я не «писал код с нуля» в том смысле, в каком это делает инженер. Я <b>синтезировал решение из трёх источников</b>: вашего контекста (файлы Work Bench, предыдущие сообщения), публичной документации и общих шаблонов проектирования.</p>
+
+      <div class="card">
+        <h4 style="color:var(--accent)">Что взято из вашего кода</h4>
+        <ul>
+          <li>Распиновка QSPI1 (PB1, PA2, PB0, PA7, PA6, PA1) — из <code class="inline">wk_qspi.c</code>.</li>
+          <li>Настройки DMA (P2M, Word, DMAMUX, ID QSPI1) — из <code class="inline">wk_dma.c</code>.</li>
+          <li>Факт, что <code class="inline">DMA1_CHANNEL1_MEMORY_BASE_ADDR = 0</code> и <code class="inline">BUFFER_SIZE = 16384</code> — из <code class="inline">at32f402_405_wk_config.h</code>.</li>
+          <li>Структура <code class="inline">main.c</code> и <code class="inline">at32f402_405_int.c</code>.</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <h4 style="color:var(--accent-2)">Что взято из документации</h4>
+        <ul>
+          <li><b>Эррата AT32F402/405:</b> требование <code class="inline">MSIZE = Word</code> и кратности 4 для DMA P2M в Command Port.</li>
+          <li><b>DMAMUX request ID = 40 для QSPI1:</b> из таблицы DMA/DMAMUX usage guide.</li>
+          <li><b>AN0088:</b> режимы QSPI (1-1-1, 1-4-4, 4-4-4), примеры настройки Command Port.</li>
+          <li><b>UG949:</b> методология Xilinx — валидация RTL и constraints до синтеза, важность раннего планирования.</li>
+          <li><b>Общие спецификации QSPI:</b> фазы кадра, dummy-циклы, порядок наблов.</li>
+          <li><b>Примеры Verilog QSPI slave:</b> tri-state, FSM, счётчики.</li>
+        </ul>
+      </div>
+
+      <div class="critical">
+        <b>Чего я не делал:</b>
+        <ul>
+          <li>Не запускал Vivado и ModelSim. Код и тестбенч — это каркас, проверенный логически, но не прошедший синтез и симуляцию. Поэтому в ответах я явно указывал: «этот код нужно прогнать в ModelSim, и только потом на железо».</li>
+          <li>Не знал точной разводки вашей платы. Пины в XDC — примерные, их нужно сверить со схемой.</li>
+          <li>Не гарантировал, что <code class="inline">data_shift</code> в первой версии работал — я это исправил, потому что увидел, что переменная не загружается.</li>
+        </ul>
+      </div>
+
+      <div class="ok-box">
+        <b>Главное отличие:</b> инженер идёт от задачи и документации, а я — от <b>вашего контекста</b> (что уже сгенерировано, какие файлы есть) плюс публичные источники. Поэтому в ответах много ссылок на конкретные разделы эрраты и AN0088: это не «общие слова», а привязка к местам, где решение действительно определяется документацией.
+      </div>
+    </section>
+
+    <!-- 4. REFERENCE MANUAL -->
+    <section id="ref-manual">
+      <h2>4. AT32F405 Reference Manual: что открыть первым</h2>
+
+      <h3>Глава 9: DMA и DMAMUX (стр. ~123–130)</h3>
+      <table>
+        <tr><th>Что искать</th><th>Где</th><th>Зачем</th></tr>
+        <tr><td><b>Таблица 9-3</b> «DMA1/DMA2 请求弹性映射»</td><td>Раздел 9.4.1, стр. ~127</td><td>Найти <b>ID запроса для QSPI1 = 40</b></td></tr>
+        <tr><td><b>Таблица 9-2</b> «DMA中断»</td><td>Раздел 9.3.6, стр. ~125</td><td>Понять флаги <code class="inline">FDTF</code> (завершение), <code class="inline">HDTF</code> (половина), <code class="inline">DTERRF</code> (ошибка)</td></tr>
+        <tr><td><b>Раздел 9.3.4</b> «可编程数据传输宽度»</td><td>стр. ~124</td><td>Как соотносятся <code class="inline">PWIDTH</code>/<code class="inline">MWIDTH</code> и выравнивание данных</td></tr>
+        <tr><td><b>Раздел 9.3.2</b> «握手机制»</td><td>стр. ~124</td><td>Понять, как периферия запрашивает DMA и как DMA отвечает</td></tr>
+      </table>
+      <div class="search-tip">
+        <b>Как быстро найти:</b> откройте PDF, в оглавлении перейдите к «9 DMA». Таблица 9-3 — ключевая для настройки DMAMUX. В ней найдите строку с <code class="inline">QSPI1</code> и запомните ID (40).
+      </div>
+
+      <h3>Глава 23: Quad-SPI interface (QSPI) (стр. ~478–492)</h3>
+      <table>
+        <tr><th>Что искать</th><th>Где</th><th>Зачем</th></tr>
+        <tr><td><b>Раздел 23.3.3</b> «DMA握手模式»</td><td>стр. ~479</td><td>Как QSPI работает с DMA в Command Port</td></tr>
+        <tr><td><b>Раздел 23.3.6</b> «SPI器件操作»</td><td>стр. ~479</td><td>Режимы работы QSPI</td></tr>
+        <tr><td><b>Раздел 23.4</b> «QSPI寄存器»</td><td>стр. ~485</td><td>Регистры <code class="inline">CMD_W0</code>, <code class="inline">CMD_W1</code> и др.</td></tr>
+        <tr><td><b>Таблица «QSPI characteristics»</b></td><td>Даташит, раздел 4.3.16</td><td>Временные параметры (setup/hold)</td></tr>
+      </table>
+      <div class="search-tip">
+        <b>Как быстро найти:</b> в оглавлении ищите «23 Quad-SPI interface (QSPI)». Раздел 23.3.3 — место, где описано, как QSPI генерирует DMA-запросы.
+      </div>
+    </section>
+
+    <!-- 5. ERRATA -->
+    <section id="errata">
+      <h2>5. Errata Sheet (ES0011): «使用限制» — раздел 1.4 QSPI</h2>
+      <p>Это <b>обязательно</b> к прочтению. Здесь описаны два ограничения, которые не видны в Reference Manual:</p>
+      <div class="critical">
+        <b>1.4.1</b> «QSPI 在命令端口模式下，使用 DMA 时，在 P2M 模式的限制» — <b>MSIZE = Word</b>, длина данных кратна 4.<br>
+        <b>1.4.2</b> «QSPI 在命令端口模式下，读取操作完成后，会多发出 dummy clock» — после чтения QSPI выдаёт лишние тактовые импульсы.
+      </div>
+      <div class="search-tip">
+        <b>Как быстро найти:</b> откройте Errata Sheet, перейдите к разделу «1.4 QSPI». Это займёт полминуты, но убережёт от ошибок, не описанных в Reference Manual.
+      </div>
+    </section>
+
+    <!-- 6. AN NOTES -->
+    <section id="an-notes">
+      <h2>6. AN0179 и AN0088: прикладные руководства</h2>
+
+      <div class="doc-grid">
+        <div class="doc-card">
+          <h4>AN0179 «DMA使用指南»</h4>
+          <div class="meta">прикладное руководство по DMA</div>
+          <ul>
+            <li><b>Таблица «各IP对应ID号列表»</b> (стр. 7) — подтверждение ID для QSPI1.</li>
+            <li><b>Раздел «DMA配置解析»</b> (стр. 11–12) — пошаговый пример настройки.</li>
+          </ul>
+        </div>
+        <div class="doc-card">
+          <h4>AN0088 «QSPI Application Note»</h4>
+          <div class="meta">прикладное руководство по QSPI</div>
+          <ul>
+            <li><b>Раздел «2.2 Data transmission»</b> — прямо говорит: для QSPI read DMA P2M минимальная единица — <b>WORD</b>, длина DMA и ширина данных — тоже <b>WORD</b>.</li>
+            <li>Примеры настройки Command Port для режимов 1-1-1, 1-4-4, 4-4-4.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. UG949 -->
+    <section id="ug949">
+      <h2>7. UG949 (Xilinx): что открыть первым</h2>
+      <p>UG949 — методология проектирования, а не справочник по QSPI. В ней нет «таблицы для QSPI», но есть ключевые рисунки и разделы, которые нужно понять.</p>
+
+      <div class="card">
+        <h4 style="color:#fbbf24">Рисунок 95 (Fig. 95) — стр. 161</h4>
+        <p>Это <b>главная диаграмма</b> для понимания временных ограничений на интерфейсах ввода-вывода. На ней показано, как представить интерфейс как «регистр внутри FPGA, передающий данные на регистр вне FPGA».</p>
+        <div class="search-tip">
+          <b>Как быстро найти:</b> откройте UG949, перейдите к странице 161 (в версии 2022.1). Рисунок 95 — концептуальная схема для <code class="inline">set_input_delay</code> / <code class="inline">set_output_delay</code>. Рисунок 97 (Fig. 97) — аналогичная диаграмма для выходных путей.
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. PG153 и UG1292 -->
+    <section id="pg153">
+      <h2>8. PG153 (AXI Quad SPI) и UG1292</h2>
+
+      <div class="doc-grid">
+        <div class="doc-card">
+          <h4>PG153 — AXI Quad SPI Product Guide</h4>
+          <div class="meta">руководство по QSPI-ядру Xilinx</div>
+          <ul>
+            <li><b>Раздел «Constraining the Core»</b> — начинается примерно со страницы 53.</li>
+            <li>Там описаны обязательные ограничения для QSPI-ядра.</li>
+          </ul>
+          <div class="search-tip"><b>Как найти:</b> откройте PG153, в оглавлении найдите «Constraining the Core».</div>
+        </div>
+        <div class="doc-card">
+          <h4>UG1292 — UltraFast 时序收敛快捷参考指南</h4>
+          <div class="meta">сокращённая версия UG949</div>
+          <ul>
+            <li><b>Раздел «初始设计检查»</b> — быстрая проверка.</li>
+            <li><b>Раздел «时序基线设定»</b> — полезно, если впервые работаете с таймингами.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. ПОРЯДОК И TCL -->
+    <section id="order">
+      <h2>9. Итоговый порядок действий и Tcl-команды</h2>
+
+      <ol class="steps">
+        <li>
+          <b>Сначала</b> откройте <b>Errata Sheet AT32F405</b>, раздел 1.4 QSPI — это 2 минуты, но вы сразу узнаете про <code class="inline">MSIZE = Word</code> и лишние dummy clock.
+        </li>
+        <li>
+          <b>Затем</b> откройте <b>Reference Manual AT32F405</b>, глава 9 (DMA/DMAMUX). Найдите таблицу 9-3 и запишите ID для QSPI1 (40). Это займёт 5 минут.
+        </li>
+        <li>
+          <b>Потом</b> откройте <b>AN0179</b> (DMA) и <b>AN0088</b> (QSPI) — там примеры кода, которые можно адаптировать.
+        </li>
+        <li>
+          <b>Для ПЛИС</b> откройте <b>UG949</b> на странице 161 (рис. 95) и <b>PG153</b> (раздел «Constraining the Core»). Этого достаточно, чтобы понять, как задать <code class="inline">set_input_delay</code> / <code class="inline">set_output_delay</code> для QSPI.
+        </li>
+      </ol>
+
+      <h3>Tcl-команды в Vivado для быстрой проверки</h3>
+      <p>Если вы уже в Vivado, используйте Tcl-команды, чтобы быстро получить нужные отчёты:</p>
+      <pre>report_qor_assessment      ;# оценка качества результата, покажет проблемные места
+report_timing_summary      ;# сводка по таймингам
+check_timing               ;# проверка полноты ограничений</pre>
+
+      <div class="ok-box">
+        <b>Минимальный набор знаний для вашей задачи:</b> QSPI1 = 40 (DMAMUX), MSIZE = Word и длина кратна 4 (эррата 1.4.1), плюс рисунок 95 из UG949 для понимания input/output delay. Если захотите, могу расписать, как именно выглядят эти таблицы (например, полную таблицу 9-3 с ID для всех периферийных блоков) — но для вашей задачи достаточно знать, что <b>QSPI1 = 40</b>.
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  Документ объединяет два последних ответа: алгоритм разработки и путеводитель по документации. Сохраните как HTML и открывайте локально.
+</footer>
+
+<script>
+  // Подсветка активного пункта меню
+  const links = document.querySelectorAll('#nav a');
+  const sections = [...document.querySelectorAll('section')];
+  window.addEventListener('scroll', () => {
+    let cur = '';
+    for (const s of sections) {
+      if (window.scrollY >= s.offsetTop - 120) cur = s.id;
+    }
+    links.forEach(a => {
+      a.classList.toggle('active', a.getAttribute('href') === '#' + cur);
+    });
+  });
+</script>
+</body>
+</html>
