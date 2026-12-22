@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AT32F405 + FPGA · QSPI: отладка и справочник</title>
+<style>
+  :root {
+    --bg: #08111f;
+    --panel: #101c2d;
+    --panel-2: #142238;
+    --line: #253954;
+    --text: #e8f0fb;
+    --muted: #9db0c9;
+    --cyan: #48d7d0;
+    --blue: #69a9ff;
+    --orange: #ffbd69;
+    --green: #72e0a1;
+    --red: #ff8585;
+    --code: #091421;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background:
+      radial-gradient(ellipse at 10% 0%, #14304a 0, transparent 38%),
+      radial-gradient(ellipse at 95% 20%, #17274c 0, transparent 32%),
+      var(--bg);
+    color: var(--text);
+    font: 16px/1.65 Inter, ui-sans-serif, system-ui, -apple-system,
+          BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  a { color: var(--cyan); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .wrap { width: min(1120px, calc(100% - 36px)); margin: auto; }
+
+  header { padding: 72px 0 42px; }
+
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--cyan);
+    text-transform: uppercase;
+    letter-spacing: .13em;
+    font-size: .75rem;
+    font-weight: 800;
+  }
+
+  .dot {
+    width: 8px;
+    height: 8px;
+    background: var(--green);
+    border-radius: 50%;
+    box-shadow: 0 0 16px var(--green);
+  }
+
+  h1 {
+    max-width: 900px;
+    margin: 18px 0;
+    font-size: clamp(2.25rem, 6vw, 4.6rem);
+    line-height: 1.04;
+    letter-spacing: -.055em;
+  }
+
+  h1 span {
+    background: linear-gradient(90deg, var(--cyan), var(--blue));
+    color: transparent;
+    background-clip: text;
+    -webkit-background-clip: text;
+  }
+
+  .lead { max-width: 760px; color: var(--muted); font-size: 1.13rem; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 24px; }
+  .chip {
+    border: 1px solid var(--line);
+    background: #0e1a2a;
+    border-radius: 99px;
+    padding: 6px 12px;
+    color: #c9d7e9;
+    font-size: .85rem;
+  }
+
+  nav {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: rgba(8, 17, 31, .88);
+    backdrop-filter: blur(14px);
+    border-top: 1px solid rgba(255,255,255,.05);
+    border-bottom: 1px solid var(--line);
+  }
+  nav .wrap { display: flex; gap: 18px; overflow-x: auto; padding: 11px 0; }
+  nav a { white-space: nowrap; color: var(--muted); font-size: .88rem; }
+  nav a:hover { color: var(--cyan); }
+
+  main { padding: 26px 0 70px; }
+  section { scroll-margin-top: 72px; margin: 28px 0 46px; }
+
+  h2 {
+    margin: 0 0 16px;
+    font-size: clamp(1.55rem, 3vw, 2.25rem);
+    letter-spacing: -.035em;
+  }
+  h3 { margin: 0 0 9px; font-size: 1.12rem; }
+  p { margin: 10px 0; }
+  .muted { color: var(--muted); }
+
+  .grid { display: grid; gap: 16px; }
+  .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  .card {
+    background: linear-gradient(145deg, rgba(20,34,56,.96), rgba(13,25,41,.96));
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 21px;
+    box-shadow: 0 12px 34px rgba(0,0,0,.14);
+  }
+
+  .metric {
+    font-size: 1.8rem;
+    line-height: 1.15;
+    font-weight: 850;
+    letter-spacing: -.04em;
+    color: var(--cyan);
+  }
+  .metric-label { color: var(--muted); margin-top: 7px; font-size: .9rem; }
+
+  .callout {
+    margin: 16px 0;
+    padding: 15px 18px;
+    border-left: 3px solid var(--cyan);
+    background: rgba(72,215,208,.075);
+    border-radius: 0 12px 12px 0;
+  }
+  .callout.warn {
+    border-color: var(--orange);
+    background: rgba(255,189,105,.08);
+  }
+  .callout.good {
+    border-color: var(--green);
+    background: rgba(114,224,161,.075);
+  }
+
+  code, pre { font-family: "Cascadia Code", Consolas, "Courier New", monospace; }
+  code {
+    color: #9cece7;
+    background: rgba(72,215,208,.09);
+    padding: .12em .35em;
+    border-radius: 5px;
+    font-size: .92em;
+  }
+  pre {
+    position: relative;
+    overflow: auto;
+    margin: 14px 0;
+    padding: 19px;
+    border: 1px solid #20344c;
+    border-radius: 14px;
+    background: var(--code);
+    color: #d6e5f5;
+    font-size: .88rem;
+    line-height: 1.55;
+  }
+  pre code { padding: 0; color: inherit; background: none; }
+
+  .copy {
+    position: absolute;
+    right: 9px;
+    top: 9px;
+    border: 1px solid #344d68;
+    background: #13243a;
+    color: #d6e5f5;
+    border-radius: 7px;
+    padding: 5px 9px;
+    cursor: pointer;
+    font-size: .75rem;
+  }
+  .copy:hover { border-color: var(--cyan); }
+
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 580px; }
+  th, td { text-align: left; padding: 12px 13px; border-bottom: 1px solid var(--line); }
+  th { color: var(--cyan); font-size: .82rem; text-transform: uppercase; letter-spacing: .06em; }
+  td { color: #d4e0ee; }
+  td:first-child { color: var(--text); font-weight: 700; }
+
+  .flow {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(120px, 1fr));
+    align-items: stretch;
+    gap: 10px;
+    margin: 18px 0;
+  }
+  .flow-item {
+    text-align: center;
+    padding: 15px 10px;
+    background: #0c1928;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+  }
+  .flow-item b { display: block; color: var(--cyan); margin-bottom: 4px; }
+  .flow-arrow { align-self: center; color: var(--blue); font-size: 1.3rem; text-align: center; }
+
+  .checklist { list-style: none; padding: 0; margin: 10px 0; }
+  .checklist li { padding: 8px 0 8px 29px; position: relative; border-bottom: 1px solid rgba(37,57,84,.65); }
+  .checklist li::before { content: "✓"; color: var(--green); font-weight: 900; position: absolute; left: 3px; }
+
+  .pill {
+    display: inline-block;
+    color: var(--green);
+    border: 1px solid rgba(114,224,161,.35);
+    background: rgba(114,224,161,.08);
+    border-radius: 99px;
+    padding: 2px 9px;
+    font-size: .77rem;
+    font-weight: 700;
+  }
+
+  .small { font-size: .9rem; }
+  footer { border-top: 1px solid var(--line); padding: 24px 0 40px; color: var(--muted); font-size: .86rem; }
+
+  @media (max-width: 760px) {
+    header { padding-top: 48px; }
+    .grid.two, .grid.three { grid-template-columns: 1fr; }
+    .flow { grid-template-columns: 1fr; }
+    .flow-arrow { transform: rotate(90deg); }
+  }
+</style>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="eyebrow"><span class="dot"></span> рабочая заметка · AT32F405 + FPGA</div>
+  <h1>QSPI: <span>от отладки к потоку</span></h1>
+  <p class="lead">
+    Краткий разбор нашей связки: AT32F405 работает QSPI-мастером,
+    FPGA — QPI 4-4-4 slave. Здесь собраны размеры передачи, DMA,
+    флаги завершения, ping-pong-буферы и смысл PE/XIP по Reference Manual.
+  </p>
+  <div class="chips">
+    <span class="chip">Команда: 0xAA</span>
+    <span class="chip">Режим: QPI 4-4-4</span>
+    <span class="chip">Кадр: 4096 × 32 бит</span>
+    <span class="chip">Объём: 16 KiB</span>
+    <span class="chip">DMA: P → M, WORD</span>
+  </div>
+</header>
+
+<nav>
+  <div class="wrap">
+    <a href="#summary">Итог</a>
+    <a href="#transaction">Транзакция</a>
+    <a href="#units">Размеры</a>
+    <a href="#dma">DMA и флаги</a>
+    <a href="#pingpong">Ping-pong</a>
+    <a href="#fpga">FPGA</a>
+    <a href="#pe">PE и XIP</a>
+    <a href="#speed">Скорость</a>
+    <a href="#checklist">Проверка</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+<section id="summary">
+  <h2>Короткий итог</h2>
+  <div class="grid three">
+    <div class="card">
+      <div class="metric">4096 слов</div>
+      <div class="metric-label">Элементы DMA шириной 32 бита</div>
+    </div>
+    <div class="card">
+      <div class="metric">16 384 байта</div>
+      <div class="metric-label">Значение QSPI data_counter / DCNT</div>
+    </div>
+    <div class="card">
+      <div class="metric">SCK / 2</div>
+      <div class="metric-label">Идеальная скорость QPI 4-4-4 в байтах/с</div>
+    </div>
+  </div>
+  <div class="callout good">
+    <b>Если видны все 4096 слов, базовый приём настроен правильно.</b>
+    Ограничение в 2048 элементов могло быть связано с просмотром массива
+    в отладчике — проверять нужно также адреса второй половины и остаток
+    счётчика DMA.
+  </div>
+</section>
+
+<section id="transaction">
+  <h2>Как проходит одна транзакция</h2>
+  <p class="muted">
+    В текущем command-based режиме AT32 формирует транзакцию и тактирует FPGA.
+    FPGA не начинает передачу сама: без SCK от AT32 данные не двигаются.
+  </p>
+
+  <div class="flow">
+    <div class="flow-item"><b>1 · CS↓</b>Выбор FPGA</div>
+    <div class="flow-item"><b>2 · Команда</b><code>0xAA</code></div>
+    <div class="flow-item"><b>3 · Адрес</b>24 бита</div>
+    <div class="flow-item"><b>4 · Данные</b>4096 слов</div>
+    <div class="flow-item"><b>5 · CS↑</b>FPGA готова к новой команде</div>
+  </div>
+
+  <div class="card">
+    <h3>Путь данных</h3>
+    <p class="small muted">FPGA QD → QSPI RXFIFO → DMA → RAM-буфер → обработка / USB</p>
+    <div class="flow">
+      <div class="flow-item"><b>FPGA</b>выдаёт нибблы по QD[3:0]</div>
+      <div class="flow-item"><b>QSPI</b>собирает данные в слова</div>
+      <div class="flow-item"><b>RXFIFO</b>временно хранит принятые слова</div>
+      <div class="flow-item"><b>DMA</b>переносит WORD в RAM</div>
+      <div class="flow-item"><b>CPU</b>обрабатывает готовый буфер</div>
+    </div>
+  </div>
+</section>
+
+<section id="units">
+  <h2>Байты команды и слова DMA — разные единицы</h2>
+  <div class="grid two">
+    <div class="card">
+      <h3>QSPI: счётчик в байтах</h3>
+      <pre><code>qspi_cmd_struct.data_counter =
+    DMA1_CHANNEL1_BUFFER_SIZE * 4;  // 16384 байта</code></pre>
+      <p class="muted small">
+        В руководстве DCNT команды QSPI задаётся в байтах.
+        Для обычной передачи чтения он не должен быть нулём.
+      </p>
+    </div>
+    <div class="card">
+      <h3>DMA: счётчик в элементах</h3>
+      <pre><code>#define DMA1_CHANNEL1_BUFFER_SIZE 4096
+
+memory_data_width    = WORD;
+peripheral_data_width = WORD;</code></pre>
+      <p class="muted small">
+        Один WORD = 4 байта. Поэтому 4096 элементов DMA соответствуют
+        16 384 байтам данных.
+      </p>
+    </div>
+  </div>
+
+  <div class="callout warn">
+    Не задавайте DMA count как 16 384, если канал настроен на WORD:
+    это означало бы 16 384 слова, то есть 64 KiB. Для одного кадра здесь
+    нужны <b>4096 элементов WORD</b>.
+  </div>
+</section>
+
+<section id="dma">
+  <h2>DMA, FIFO и флаги завершения</h2>
+  <div class="table-wrap card">
+    <table>
+      <thead>
+        <tr><th>Сигнал / настройка</th><th>Что означает</th><th>В проекте</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>QSPI DMAEN</td>
+          <td>Разрешает QSPI выдавать DMA-запросы для FIFO.</td>
+          <td><code>qspi_dma_enable(QSPI1, TRUE)</code></td>
+        </tr>
+        <tr>
+          <td>DMA channel enable</td>
+          <td>Разрешает работу самого DMA-канала.</td>
+          <td><code>dma_channel_enable(..., TRUE)</code></td>
+        </tr>
+        <tr>
+          <td>FDT</td>
+          <td>DMA перенёс заданное количество элементов.</td>
+          <td><code>DMA1_FDT1_FLAG</code></td>
+        </tr>
+        <tr>
+          <td>DTERR</td>
+          <td>Флаг ошибки передачи DMA.</td>
+          <td><code>DMA1_DTERR1_FLAG</code></td>
+        </tr>
+        <tr>
+          <td>CMDSTS</td>
+          <td>QSPI сообщает, что команда завершилась. Это не счётчик DMA.</td>
+          <td><code>QSPI_CMDSTS_FLAG</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    RXFIFO в AT32 имеет глубину 128 байт. Порог RXFIFO задаётся в словах
+    (например, 8/16/24 WORD). При достижении порога QSPI формирует DMA-запрос;
+    для последнего остатка данных запрос также предусмотрен.
+  </p>
+
+  <div class="card">
+    <h3>Безопасная последовательность одного приёма</h3>
+    <ol>
+      <li>Отключить DMA-канал перед перенастройкой.</li>
+      <li>Очистить старые флаги DMA и QSPI.</li>
+      <li>Записать адрес буфера и счётчик DMA = 4096 WORD.</li>
+      <li>Включить DMA-канал.</li>
+      <li>Запустить QSPI-команду.</li>
+      <li>Дождаться DMA FDT и завершения QSPI CMDSTS.</li>
+      <li>Обрабатывать данные только после завершения приёма.</li>
+    </ol>
+  </div>
+
+  <pre><code>while (dma_flag_get(DMA1_FDT1_FLAG) == RESET)
+{
+  if (dma_flag_get(DMA1_DTERR1_FLAG) != RESET)
+  {
+    /* Зафиксировать ошибку и остановить диагностику */
+    break;
+  }
+}
+
+/* Отдельно дождаться окончания команды QSPI */
+while (qspi_flag_get(QSPI1, QSPI_CMDSTS_FLAG) == RESET)
+{
+}
+
+qspi_flag_clear(QSPI1, QSPI_CMDSTS_FLAG);</code></pre>
+
+  <div class="callout">
+    <b>CMDSTS</b> — флаг завершения команды QSPI. Он установлен в конце команды
+    и в руководстве описан как RW1C: для очистки в него записывают единицу.
+    Пользуйтесь библиотечной функцией <code>qspi_flag_clear()</code>.
+    Перед запуском новой транзакции убедитесь, что старый флаг очищен.
+  </div>
+
+  <p class="muted small">
+    DMA-прерывания для polling-варианта не обязательны. NVIC нужен, если
+    завершение или ошибку DMA обрабатываете в ISR.
+  </p>
+</section>
+
+<section id="pingpong">
+  <h2>Ping-pong: один буфер принимаем, второй обрабатываем</h2>
+  <p>
+    Два буфера позволяют перекрыть приём следующего кадра с обработкой
+    предыдущего. Они не запускают следующую QSPI-команду автоматически:
+    AT32 всё равно должен перенастроить/перезапустить транзакцию.
+  </p>
+
+  <pre><code>uint32_t qspi_ping[4096];
+uint32_t qspi_pong[4096];
+
+/* Первая транзакция: принять ping */
+qspi_rx_start(qspi_ping, &qspi_cmd);
+qspi_rx_wait();
+
+while (1)
+{
+  /* Начать приём следующего кадра в pong */
+  qspi_rx_start(qspi_pong, &qspi_cmd);
+
+  /* Пока DMA заполняет pong, обработать ping */
+  process_packet(qspi_ping);
+
+  qspi_rx_wait();
+
+  /* Теперь приём идёт в ping */
+  qspi_rx_start(qspi_ping, &qspi_cmd);
+
+  /* Пока DMA заполняет ping, обработать pong */
+  process_packet(qspi_pong);
+
+  qspi_rx_wait();
+}</code></pre>
+
+  <div class="callout warn">
+    Это схема с polling, не готовая универсальная библиотечная функция:
+    <code>qspi_rx_start()</code> должна отключить канал, очистить флаги,
+    задать адрес и 4096 WORD, снова включить DMA и запустить команду.
+    <code>qspi_rx_wait()</code> должна корректно обработать и DMA FDT,
+    и QSPI CMDSTS, а также ошибки и тайм-аут.
+  </div>
+
+  <p>
+    Если FPGA ждёт команду и такты AT32, схема подходит для последовательных
+    кадров. Если FPGA должна выдавать непрерывный поток без ожидания, потребуется
+    отдельный handshake и изменение протокола/RTL. Буфер нельзя повторно
+    использовать, пока USB или CPU ещё читает его.
+  </p>
+</section>
+
+<section id="fpga">
+  <h2>Что делает текущий RTL FPGA</h2>
+  <div class="grid two">
+    <div class="card">
+      <h3>Параметр кадра</h3>
+      <ul>
+        <li><code>BUF_AW = 12</code></li>
+        <li><code>NUM_WORDS = 1 &lt;&lt; 12 = 4096</code></li>
+        <li>Кадр: 4096 × 32 бита = 16 KiB</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>После кадра</h3>
+      <p>
+        FPGA устанавливает <code>frame_done</code>, переходит в <code>S_DONE</code>
+        и ждёт подъёма <code>CS_n</code>. Подъём CS сбрасывает автомат.
+        Следующий кадр начинается с новой команды и новыми тактами от AT32.
+      </p>
+    </div>
+  </div>
+
+  <div class="callout good">
+    В отладчике проверяйте элементы не только в начале массива:
+    <code>[0]</code>, <code>[2047]</code>, <code>[2048]</code> и
+    <code>[4095]</code>. Если заполняете буфер маркером, делайте это до
+    запуска DMA, а контрольные значения считывайте после завершения.
+  </div>
+
+  <pre><code>first_word = qspi_ping[0];
+mid_word   = qspi_ping[2048];
+last_word  = qspi_ping[4095];</code></pre>
+
+  <p class="muted small">
+    Для локализации обрыва полезно смотреть остаток DMA-счётчика после приёма:
+    ноль означает, что заданное число элементов перенесено. Проверьте точное
+    имя регистра в заголовках AT32, если обращаетесь к нему напрямую.
+  </p>
+</section>
+
+<section id="pe">
+  <h2>PE — не то же самое, что бесконечный приём</h2>
+  <div class="card">
+    <h3>Что сказано в Reference Manual</h3>
+    <p>
+      PEMEN — бит 28 командного слова CMD_W1. Performance Enhanced Mode
+      располагается между адресом и второй dummy-фазой. Для режима задаётся
+      однобайтовый код PEMOPC в CMD_W3. Руководство описывает возможность
+      убрать статусную фазу после второй read-команды в соответствующем
+      протоколе и отдельно предупреждает: не включать PEMEN при CMD_W2 = 0.
+    </p>
+  </div>
+
+  <div class="callout warn">
+    Текущий FPGA RTL принимает <code>0xAA → 24-битный адрес → данные</code>
+    и не реализует PE-код/PE-протокол. Просто включить
+    <code>pe_mode_enable</code> на AT32 нельзя — сначала нужно согласовать
+    формат обеих сторон. PE не переводит DMA в circular mode и сам не
+    запускает следующую QSPI-команду.
+  </div>
+
+  <h3>XIP — отдельный интерфейс</h3>
+  <p>
+    XIP — доступ к внешнему устройству через отображённое адресное пространство.
+    Режимы XIP D/T и связанные счётчики относятся к XIP-порту. Это не настройка
+    обычной команды <code>qspi_cmd_operation_kick()</code> и не автоматическая
+    замена текущего command-based обмена.
+  </p>
+</section>
+
+<section id="speed">
+  <h2>Оценка скорости</h2>
+  <div class="grid two">
+    <div class="card">
+      <div class="metric">36 МБ/с</div>
+      <div class="metric-label">Теоретически при SCK = 72 МГц, QPI 4-4-4</div>
+      <p class="small muted">
+        Четыре бита за такт: 72 МГц × 4 / 8 = 36 МБ/с.
+        Это идеальный поток без межкадровых пауз и накладных расходов.
+      </p>
+    </div>
+    <div class="card">
+      <div class="metric">≈455 мкс</div>
+      <div class="metric-label">Идеальное время передачи одного кадра 16 KiB</div>
+      <p class="small muted">
+        16 384 байта / 36 000 000 байт/с. Реальное время будет больше.
+      </p>
+    </div>
+  </div>
+
+  <div class="callout">
+    Частота SCK зависит от источника тактирования QSPI и делителя.
+    В проекте установлен делитель <code>QSPI_CLK_DIV_8</code>, но системные
+    216 МГц сами по себе не доказывают, что SCK равен 27 МГц.
+    Измерьте SCK осциллографом/логическим анализатором и сверьте с тактированием
+    QSPI в конкретной конфигурации AT32.
+  </div>
+
+  <p>
+    USB HS имеет скорость сигнализации 480 Мбит/с, но полезная скорость приложения
+    ниже и зависит от PHY, контроллера, прошивки, драйвера и ПО ПК. Для всей
+    системы ориентируйтесь на самое медленное звено: QSPI, USB или обработку.
+    USB HS и его PHY в данном проекте ещё нужно отдельно настроить и проверить.
+  </p>
+</section>
+
+<section id="checklist">
+  <h2>Контрольный список отладки</h2>
+  <div class="card">
+    <ul class="checklist">
+      <li>Убедиться, что QSPI-команда задаёт <code>data_counter = 16384</code> байта.</li>
+      <li>Убедиться, что DMA настроен на P2M и ширину WORD с обеих сторон.</li>
+      <li>Убедиться, что DMA count равен <code>4096</code>, а не 16384.</li>
+      <li>Перед запуском очистить старые DMA- и QSPI-флаги.</li>
+      <li>Сначала подготовить DMA, затем запускать QSPI-команду.</li>
+      <li>Дождаться FDT DMA и CMDSTS QSPI; добавить тайм-ауты для диагностики.</li>
+      <li>Проверить буфер по адресам 0, 2047, 2048 и 4095.</li>
+      <li>Сверить фактические CS/SCK/QD и длительность кадра с логическим анализатором.</li>
+      <li>Для ping-pong не перезаписывать буфер, пока он обрабатывается или передаётся по USB.</li>
+      <li>Включать PE только после реализации совместимого протокола на FPGA.</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    Заметка по отладке AT32F405 ↔ FPGA. Основано на предоставленных исходниках
+    и выдержках из AT32F402/405 Reference Manual, Rev 2.02.
+    Для конкретных ограничений частоты, API библиотеки и таймингов сверяйтесь
+    с документацией выбранного корпуса, платы и версии SDK.
+  </div>
+</footer>
+
+<script>
+  document.querySelectorAll("pre").forEach((pre) => {
+    const button = document.createElement("button");
+    button.className = "copy";
+    button.type = "button";
+    button.textContent = "Копировать";
+    button.addEventListener("click", async () => {
+      const text = pre.querySelector("code")?.innerText || pre.innerText;
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "Скопировано";
+        setTimeout(() => button.textContent = "Копировать", 1200);
+      } catch {
+        button.textContent = "Не удалось";
+        setTimeout(() => button.textContent = "Копировать", 1200);
+      }
+    });
+    pre.appendChild(button);
+  });
+</script>
+
+</body>
+</html>
