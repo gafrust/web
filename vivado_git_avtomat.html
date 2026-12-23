@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vivado + Git: автоматическая сборка проекта</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --green: #4ade80;
+    --yellow: #facc15;
+    --red: #f87171;
+    --border: #334155;
+    --code-bg: #0b1220;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 2rem 1.5rem 4rem;
+  }
+  header {
+    margin-bottom: 2.5rem;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1.5rem;
+  }
+  h1 {
+    font-size: 1.9rem;
+    font-weight: 700;
+    margin: 0 0 .4rem;
+    letter-spacing: -0.02em;
+  }
+  .subtitle {
+    color: var(--muted);
+    font-size: 1rem;
+    margin: 0;
+  }
+  .meta {
+    margin-top: .8rem;
+    font-size: .85rem;
+    color: var(--muted);
+    display: flex;
+    gap: 1.2rem;
+    flex-wrap: wrap;
+  }
+  .meta span { display: inline-flex; align-items: center; gap: .35rem; }
+  h2 {
+    font-size: 1.35rem;
+    margin: 2.8rem 0 1rem;
+    padding-bottom: .4rem;
+    border-bottom: 1px solid var(--border);
+    font-weight: 600;
+  }
+  h3 {
+    font-size: 1.08rem;
+    margin: 1.8rem 0 .6rem;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  p { margin: .6rem 0; }
+  ul, ol { padding-left: 1.4rem; margin: .6rem 0; }
+  li { margin: .35rem 0; }
+  code {
+    font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+    font-size: .88em;
+    background: var(--code-bg);
+    padding: .15em .4em;
+    border-radius: 4px;
+    color: #93c5fd;
+  }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.1rem;
+    overflow-x: auto;
+    font-size: .86rem;
+    line-height: 1.55;
+    margin: .8rem 0 1.2rem;
+  }
+  pre code {
+    background: transparent;
+    padding: 0;
+    color: #cbd5e1;
+    font-size: inherit;
+  }
+  .comment { color: #64748b; }
+  .cmd { color: #93c5fd; }
+  .str { color: #86efac; }
+  .var { color: #fde68a; }
+  .warn { color: var(--yellow); }
+  .err { color: var(--red); }
+  .ok { color: var(--green); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.1rem 1.3rem;
+    margin: 1rem 0 1.4rem;
+  }
+  .card.warn {
+    border-left: 4px solid var(--yellow);
+    background: #1c1a12;
+  }
+  .card.ok {
+    border-left: 4px solid var(--green);
+    background: #0f1f17;
+  }
+  .card.info {
+    border-left: 4px solid var(--accent);
+    background: #0e1a26;
+  }
+  .card-title {
+    font-weight: 600;
+    margin-bottom: .35rem;
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+  }
+  .badge {
+    display: inline-block;
+    font-size: .72rem;
+    font-weight: 600;
+    padding: .15em .55em;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #0b1220;
+    letter-spacing: .03em;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0 1.6rem;
+    font-size: .9rem;
+  }
+  th, td {
+    text-align: left;
+    padding: .55rem .7rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: .82rem;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+  }
+  tr:last-child td { border-bottom: none; }
+  a {
+    color: var(--accent);
+    text-decoration: none;
+    border-bottom: 1px dotted var(--accent);
+  }
+  a:hover { border-bottom-style: solid; }
+  .doc-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: .9rem;
+    margin: 1rem 0 1.5rem;
+  }
+  .doc {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: .9rem 1rem;
+    transition: border-color .15s;
+  }
+  .doc:hover { border-color: var(--accent); }
+  .doc-id {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: .78rem;
+    color: var(--accent);
+    font-weight: 600;
+    margin-bottom: .25rem;
+  }
+  .doc-title {
+    font-weight: 600;
+    font-size: .92rem;
+    margin-bottom: .3rem;
+  }
+  .doc-desc {
+    font-size: .82rem;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .steps {
+    counter-reset: step;
+    list-style: none;
+    padding-left: 0;
+  }
+  .steps > li {
+    position: relative;
+    padding-left: 2.4rem;
+    margin-bottom: 1.4rem;
+  }
+  .steps > li::before {
+    counter-increment: step;
+    content: counter(step);
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 1.7rem;
+    height: 1.7rem;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #0b1220;
+    font-weight: 700;
+    font-size: .82rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  footer {
+    margin-top: 3rem;
+    padding-top: 1.2rem;
+    border-top: 1px solid var(--border);
+    font-size: .82rem;
+    color: var(--muted);
+    text-align: center;
+  }
+  .toc {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1rem 1.3rem;
+    margin: 1.5rem 0;
+  }
+  .toc ol { margin: .4rem 0 0; }
+  .toc a { border-bottom: none; }
+  .toc a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="container">
+
+<header>
+  <h1>Vivado + Git: автоматическая сборка проекта</h1>
+  <p class="subtitle">Практическое руководство по воссозданию проекта Vivado из Tcl-скрипта в системе контроля версий</p>
+  <div class="meta">
+    <span>📅 Декабрь 2026</span>
+    <span>🧰 Vivado 2023.2</span>
+    <span>📦 Artix-7 xc7a35tftg256-1</span>
+    <span>🔧 Tcl + Git</span>
+  </div>
+</header>
+
+<nav class="toc">
+  <strong>Содержание</strong>
+  <ol>
+    <li><a href="#goal">Цель и принцип</a></li>
+    <li><a href="#generate">Генерация скрипта <code>write_project_tcl</code></a></li>
+    <li><a href="#patch">Патч переносимости: <code>origin_dir</code> и <code>create_project</code></a></li>
+    <li><a href="#sources">Что коммитить, а что игнорировать</a></li>
+    <li><a href="#gitignore">Настройка <code>.gitignore</code> без ловушек</a></li>
+    <li><a href="#build">Запуск сборки и проверка с нуля</a></li>
+    <li><a href="#warnings">Разбор предупреждений Vivado</a></li>
+    <li><a href="#docs">Документы для написания скриптов</a></li>
+  </ol>
+</nav>
+
+<h2 id="goal">1. Цель и принцип</h2>
+<p>Проект Vivado (<code>.xpr</code>, <code>.srcs/</code>, <code>.cache/</code>, <code>.runs/</code>) — это <strong>генерируемые</strong> файлы. В Git их хранить не нужно и вредно: они большие, бинарные и зависят от машины.</p>
+<p>Правильный подход: в репозитории лежат только <strong>исходники</strong> (RTL, XDC, <code>.xci</code>) и <strong>Tcl-скрипт</strong>, который воссоздаёт проект с нуля одной командой. Скрипт генерируется командой <code>write_project_tcl</code>.</p>
+<div class="card info">
+  <div class="card-title">💡 Ключевая идея</div>
+  <p style="margin-bottom:0">Любой, кто клонирует репозиторий, запускает <code>vivado -mode batch -source recreate_project.tcl</code> и получает рабочий проект, идентичный исходному.</p>
+</div>
+
+<h2 id="generate">2. Генерация скрипта <code>write_project_tcl</code></h2>
+<p>Откройте проект в Vivado (GUI или Tcl-консоль) и выполните:</p>
+<pre><code><span class="comment"># В Tcl-консоли Vivado, из директории fpga/vivado</span>
+<span class="cmd">write_project_tcl</span> <span class="var">-force</span> <span class="var">-no_copy_sources</span> <span class="var">-paths_relative_to</span> . recreate_project.tcl</code></pre>
+<p>Ключевые опции:</p>
+<ul>
+  <li><code>-no_copy_sources</code> — не импортировать исходники в проект, а ссылаться на них по путям. Это то, что нужно для Git.</li>
+  <li><code>-paths_relative_to .</code> — записать пути относительно текущей директории.</li>
+  <li><code>-use_bd_files</code> — добавить, если в проекте есть Block Design (<code>.bd</code>).</li>
+</ul>
+<p>После генерации скрипт <strong>всегда</strong> требует ручного патча — об этом следующий раздел.</p>
+
+<h2 id="patch">3. Патч переносимости: <code>origin_dir</code> и <code>create_project</code></h2>
+<p>Vivado записывает в скрипт <strong>абсолютный путь</strong> к директории проекта. На другой машине этот путь не существует, и сборка падает. Два обязательных <code>sed</code>-патча (выполнять в обычном bash, <strong>не</strong> в Tcl-консоли):</p>
+<pre><code><span class="comment"># 1. origin_dir — относительно самого скрипта</span>
+<span class="cmd">sed</span> <span class="var">-i</span> <span class="str">'s|^set origin_dir ".*"|set origin_dir [file dirname [file normalize [info script]]]|'</span> recreate_project.tcl
+
+<span class="comment"># 2. create_project — относительно origin_dir, а не CWD</span>
+<span class="cmd">sed</span> <span class="var">-i</span> <span class="str">'s|create_project ${_xil_proj_name_} \./${_xil_proj_name_}|create_project ${_xil_proj_name_} ${origin_dir}/${_xil_proj_name_}|'</span> recreate_project.tcl</code></pre>
+<div class="card warn">
+  <div class="card-title">⚠️ Почему это обязательно</div>
+  <p style="margin-bottom:0">Без патча <code>origin_dir</code> скрипт работает только на машине, где был сгенерирован. Без патча <code>create_project</code> проект создаётся в текущей директории, а не рядом со скриптом. Оба патча нужно повторять <strong>после каждой</strong> регенерации <code>recreate_project.tcl</code>.</p>
+</div>
+<p>Проверка:</p>
+<pre><code><span class="cmd">grep</span> <span class="var">-n</span> <span class="str">'^set origin_dir'</span> recreate_project.tcl
+<span class="cmd">grep</span> <span class="var">-n</span> <span class="str">'^create_project'</span> recreate_project.tcl</code></pre>
+
+<h2 id="sources">4. Что коммитить, а что игнорировать</h2>
+<table>
+  <thead>
+    <tr><th>Файл / папка</th><th>В Git</th><th>Примечание</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>rtl_dir/</code></td><td><span class="ok">✅</span></td><td>RTL-исходники (Verilog/VHDL)</td></tr>
+    <tr><td><code>const/</code></td><td><span class="ok">✅</span></td><td>XDC-констрейнты</td></tr>
+    <tr><td><code>ip/**/&lt;name&gt;.xci</code></td><td><span class="ok">✅</span></td><td>Определения IP (должны лежать <strong>вне</strong> <code>.srcs/</code>)</td></tr>
+    <tr><td><code>recreate_project.tcl</code></td><td><span class="ok">✅</span></td><td>Пропатченный скрипт</td></tr>
+    <tr><td><code>build.tcl</code>, <code>build.sh</code></td><td><span class="ok">✅</span></td><td>Скрипты запуска synth + impl</td></tr>
+    <tr><td><code>qspi_qpi/</code> (папка проекта)</td><td><span class="err">❌</span></td><td>Генерируется Vivado</td></tr>
+    <tr><td><code>*.srcs/</code>, <code>*.cache/</code>, <code>*.runs/</code></td><td><span class="err">❌</span></td><td>Генерируется Vivado</td></tr>
+    <tr><td><code>*.xpr</code>, <code>*.jou</code>, <code>*.log</code></td><td><span class="err">❌</span></td><td>Генерируется Vivado</td></tr>
+  </tbody>
+</table>
+<p><strong>Важно:</strong> <code>.xci</code> должен лежать в <code>ip/</code>, а не в <code>*.srcs/sources_1/ip/</code>. Если IP остался внутри <code>.srcs/</code>, после <code>git clone</code> он пропадёт. Вынести его можно в Vivado Tcl-консоли:</p>
+<pre><code><span class="cmd">file mkdir</span> ip/clk_wiz_0
+<span class="cmd">file copy</span> <span class="var">-force</span> qspi_qpi.srcs/sources_1/ip/clk_wiz_0/clk_wiz_0.xci ip/clk_wiz_0/
+<span class="cmd">remove_files</span> [<span class="cmd">get_files</span> *clk_wiz_0.xci]
+<span class="cmd">add_files</span> <span class="var">-fileset</span> sources_1 <span class="var">-norecurse</span> ip/clk_wiz_0/clk_wiz_0.xci</code></pre>
+
+<h2 id="gitignore">5. Настройка <code>.gitignore</code> без ловушек</h2>
+<p>Распространённая схема — «игнорируем всё, потом белый список». В ней легко ошибиться: паттерн <code>*</code> матчит файлы на любой глубине, а <code>!ip/</code> снимает игнор только с <strong>директории</strong>, но не с файлов внутри. Нужны отрицания с <code>/**</code>.</p>
+<p>Пример корневого <code>.gitignore</code> (в корне репозитория):</p>
+<pre><code><span class="comment"># Игнорируем всё</span>
+*
+
+<span class="comment"># Снимаем игнор с директорий, чтобы Git зашёл внутрь</span>
+!*/
+
+<span class="comment"># Белый список для fpga/vivado</span>
+!fpga/vivado/rtl_dir/**
+!fpga/vivado/const/**
+!fpga/vivado/ip/**
+!fpga/vivado/recreate_project.tcl
+!fpga/vivado/build.tcl
+!fpga/vivado/build.sh</code></pre>
+<div class="card info">
+  <div class="card-title">🔍 Главный инструмент проверки</div>
+  <p style="margin-bottom:0"><code>git check-ignore -v --no-index &lt;путь&gt;</code> показывает, какое именно правило и в каком <code>.gitignore</code> матчит файл. Если в выводе есть <code>:!</code> — файл <strong>разрешён</strong> (negation). Если правила без <code>!</code> — файл <strong>игнорируется</strong>.</p>
+</div>
+<p>Проверка всех нужных файлов из корня репозитория:</p>
+<pre><code><span class="cmd">for</span> f <span class="var">in</span> \
+  fpga/vivado/recreate_project.tcl \
+  fpga/vivado/rtl_dir/*.v \
+  fpga/vivado/const/*.xdc \
+  fpga/vivado/ip/clk_wiz_0/clk_wiz_0.xci; <span class="var">do</span>
+  <span class="cmd">git check-ignore</span> <span class="var">-v</span> <span class="var">--no-index</span> <span class="str">"$f"</span> || <span class="cmd">echo</span> <span class="str">"NOT-IGNORED: $f"</span>
+<span class="var">done</span></code></pre>
+
+<h2 id="build">6. Запуск сборки и проверка с нуля</h2>
+<p><strong>Только воссоздать проект:</strong></p>
+<pre><code><span class="cmd">vivado</span> <span class="var">-mode</span> batch <span class="var">-source</span> recreate_project.tcl</code></pre>
+<p><strong>Полная сборка (рекомендуется).</strong> Создайте <code>build.tcl</code>:</p>
+<pre><code><span class="cmd">source</span> recreate_project.tcl
+
+<span class="cmd">launch_runs</span> synth_1 <span class="var">-jobs</span> 4
+<span class="cmd">wait_on_run</span> synth_1
+<span class="cmd">if</span> {[<span class="cmd">get_property</span> PROGRESS [<span class="cmd">get_runs</span> synth_1]] != <span class="str">"100%"</span>} { <span class="cmd">error</span> <span class="str">"Synthesis failed"</span> }
+
+<span class="cmd">launch_runs</span> impl_1 <span class="var">-to_step</span> write_bitstream <span class="var">-jobs</span> 4
+<span class="cmd">wait_on_run</span> impl_1
+<span class="cmd">if</span> {[<span class="cmd">get_property</span> PROGRESS [<span class="cmd">get_runs</span> impl_1]] != <span class="str">"100%"</span>} { <span class="cmd">error</span> <span class="str">"Implementation failed"</span> }</code></pre>
+<p>И <code>build.sh</code>:</p>
+<pre><code><span class="cmd">#!/usr/bin/env bash</span>
+<span class="cmd">set</span> <span class="var">-euo</span> pipefail
+<span class="cmd">cd</span> <span class="str">"$(dirname "$0")"</span>
+<span class="cmd">rm</span> <span class="var">-rf</span> qspi_qpi
+<span class="cmd">vivado</span> <span class="var">-mode</span> batch <span class="var">-source</span> build.tcl</code></pre>
+<p>Запуск: <code>chmod +x build.sh && ./build.sh</code>. Результат — <code>qspi_qpi/qspi_qpi.runs/impl_1/top_qspi_test.bit</code>.</p>
+<p><strong>Финальная проверка «с нуля»:</strong></p>
+<pre><code><span class="cmd">cd</span> /tmp <span class="cmd">&amp;&amp;</span> <span class="cmd">rm</span> <span class="var">-rf</span> qspi_qpi_test
+<span class="cmd">git clone</span> git@github.com:gafrust/qspi_qpi.git qspi_qpi_test
+<span class="cmd">cd</span> qspi_qpi_test/fpga/vivado
+<span class="cmd">vivado</span> <span class="var">-mode</span> batch <span class="var">-source</span> recreate_project.tcl</code></pre>
+
+<h2 id="warnings">7. Разбор предупреждений Vivado</h2>
+<table>
+  <thead>
+    <tr><th>Предупреждение</th><th>Что означает</th><th>Что делать</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>No files matched '*.bd'</code></td>
+      <td>В проекте нет Block Design</td>
+      <td>Игнорировать, если BD действительно нет</td>
+    </tr>
+    <tr>
+      <td><code>projutils-10: Found source(s) that were local or imported</code></td>
+      <td>В исходном проекте есть файлы, лежащие внутри <code>.srcs/</code> или импортированные</td>
+      <td>Проверить шапку скрипта и убедиться, что эти файлы есть в Git, либо вынести их наружу</td>
+    </tr>
+    <tr>
+      <td><code>12-13650: IP file has been moved from its original location</code></td>
+      <td><code>.xci</code> лежит не там, где Vivado его создал</td>
+      <td><strong>Норма</strong>, если вы осознанно вынесли <code>.xci</code> в <code>ip/</code>. Output products будут сгенерированы в новом месте</td>
+    </tr>
+    <tr>
+      <td><code>can't read "origin_dir": no such variable</code></td>
+      <td>Фрагмент скрипта выполнен в Tcl-консоли без определения переменной</td>
+      <td>Запускать скрипт целиком (<code>-source</code>) или задать <code>set origin_dir ...</code> вручную</td>
+    </tr>
+    <tr>
+      <td><code>extra characters after close-quote</code></td>
+      <td>Команда <code>sed</code> вставлена в Tcl-консоль</td>
+      <td>Выполнять <code>sed</code> в обычном bash, не в Vivado</td>
+    </tr>
+  </tbody>
+</table>
+
+<h2 id="docs">8. Документы для написания скриптов</h2>
+<p>Официальная документация AMD/Xilinx — основной источник при написании и отладке Tcl-скриптов для Vivado.</p>
+
+<div class="doc-grid">
+  <div class="doc">
+    <div class="doc-id">UG835</div>
+    <div class="doc-title">Vivado Design Suite Tcl Command Reference Guide</div>
+    <div class="doc-desc">Полный справочник всех Tcl-команд Vivado: синтаксис, аргументы, примеры. Главный документ, когда нужно понять, как работает <code>write_project_tcl</code>, <code>add_files</code>, <code>launch_runs</code> и сотни других команд.</div>
+  </div>
+  <div class="doc">
+    <div class="doc-id">UG894</div>
+    <div class="doc-title">Vivado Design Suite User Guide: Using Tcl Scripting</div>
+    <div class="doc-desc">Руководство по написанию Tcl-скриптов для Vivado: batch-режим, пользовательские команды, хуки, работа с переменными и циклами. Рекомендуется прочитать перед автоматизацией сборки.</div>
+  </div>
+  <div class="doc">
+    <div class="doc-id">UG892</div>
+    <div class="doc-title">Vivado Design Suite User Guide: Design Flows Overview</div>
+    <div class="doc-desc">Обзор режимов работы Vivado: Project Mode vs Non-Project Mode. Помогает понять, почему для Git рекомендуется Project Mode с <code>write_project_tcl</code> и удалёнными источниками.</div>
+  </div>
+  <div class="doc">
+    <div class="doc-id">UG893</div>
+    <div class="doc-title">Vivado Design Suite User Guide: Using the Vivado IDE</div>
+    <div class="doc-desc">Работа в GUI: создание проекта, файлсеты, источники, IP. Полезно для понимания структуры проекта, которую затем воспроизводит Tcl-скрипт.</div>
+  </div>
+  <div class="doc">
+    <div class="doc-id">UG908</div>
+    <div class="doc-title">Vivado Design Suite User Guide: Programming and Debugging</div>
+    <div class="doc-desc">ILA, VIO, Hardware Manager, прошивка битстрима. Нужен, если планируется добавлять отладочные ядра через Set up Debug и сохранять их констрейнты в Git.</div>
+  </div>
+  <div class="doc">
+    <div class="doc-id">XAPP1236 / AR# 63396</div>
+    <div class="doc-title">Revision Control with a Vivado Project</div>
+    <div class="doc-desc">Рекомендации AMD по управлению версиями проекта Vivado: какие файлы коммитить, как использовать <code>write_project_tcl</code>, как работать с IP. Практическое дополнение к UG835 и UG894.</div>
+  </div>
+</div>
+
+<div class="card ok">
+  <div class="card-title">📎 Быстрые ссылки</div>
+  <ul style="margin-bottom:0">
+    <li><a href="https://docs.amd.com/r/en-US/ug835-vivado-tcl-commands" target="_blank">UG835 — Tcl Command Reference</a></li>
+    <li><a href="https://docs.amd.com/r/en-US/ug894-vivado-tcl-scripting" target="_blank">UG894 — Using Tcl Scripting</a></li>
+    <li><a href="https://docs.amd.com/r/en-US/ug892-vivado-design-flows-overview" target="_blank">UG892 — Design Flows Overview</a></li>
+    <li><a href="https://docs.amd.com/r/en-US/ug893-vivado-ide" target="_blank">UG893 — Using the Vivado IDE</a></li>
+    <li><a href="https://docs.amd.com/r/en-US/ug908-vivado-programming-debugging" target="_blank">UG908 — Programming and Debugging</a></li>
+  </ul>
+</div>
+
+<footer>
+  Инструкция подготовлена по результатам настройки автоматической сборки проекта <code>qspi_qpi</code> · Vivado 2023.2 · Artix-7 xc7a35tftg256-1
+</footer>
+
+</div>
+</body>
+</html>
