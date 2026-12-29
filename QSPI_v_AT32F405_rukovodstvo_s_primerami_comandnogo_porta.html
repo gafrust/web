@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QSPI в AT32F405 — руководство с примерами командного порта</title>
+    <style>
+        :root {
+            --bg: #f5f7fa;
+            --text: #1e293b;
+            --muted: #64748b;
+            --accent: #0f766e;
+            --accent-light: #ccfbf1;
+            --blue: #2563eb;
+            --blue-light: #dbeafe;
+            --orange: #ea580c;
+            --orange-light: #ffedd5;
+            --purple: #7c3aed;
+            --purple-light: #ede9fe;
+            --red: #dc2626;
+            --red-light: #fee2e2;
+            --code-bg: #1e293b;
+            --code-text: #e2e8f0;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.65;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 40px;
+            border-radius: 14px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+        }
+
+        h1 {
+            font-size: 2em;
+            margin-top: 0;
+            color: #0f172a;
+            border-bottom: 3px solid var(--accent);
+            padding-bottom: 12px;
+        }
+
+        h2 {
+            font-size: 1.4em;
+            margin-top: 40px;
+            color: #0f172a;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        h2::before {
+            content: "";
+            display: inline-block;
+            width: 6px;
+            height: 24px;
+            background: var(--accent);
+            border-radius: 3px;
+        }
+
+        h3 {
+            font-size: 1.15em;
+            margin-top: 25px;
+            color: #1e293b;
+        }
+
+        h4 {
+            font-size: 1.02em;
+            margin-top: 20px;
+            color: #0f172a;
+        }
+
+        p { margin: 12px 0; }
+
+        .intro {
+            background: var(--accent-light);
+            border-left: 4px solid var(--accent);
+            padding: 16px 20px;
+            border-radius: 6px;
+            margin-bottom: 30px;
+        }
+
+        .warn {
+            background: var(--orange-light);
+            border-left: 4px solid var(--orange);
+            padding: 14px 18px;
+            border-radius: 6px;
+            margin: 18px 0;
+        }
+
+        .note {
+            background: var(--blue-light);
+            border-left: 4px solid var(--blue);
+            padding: 14px 18px;
+            border-radius: 6px;
+            margin: 18px 0;
+        }
+
+        pre {
+            background: var(--code-bg);
+            color: var(--code-text);
+            padding: 18px 20px;
+            border-radius: 10px;
+            overflow-x: auto;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 0.86em;
+            line-height: 1.55;
+            margin: 14px 0;
+        }
+
+        code { font-family: 'Consolas', 'Monaco', monospace; }
+
+        :not(pre) > code {
+            background: #e2e8f0;
+            color: #be123c;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 18px 0;
+            font-size: 0.92em;
+        }
+
+        th {
+            background: #2d3748;
+            color: #fff;
+            padding: 10px 12px;
+            text-align: left;
+        }
+
+        td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: top;
+        }
+
+        tr:nth-child(even) td { background: #f8fafc; }
+
+        .steps {
+            counter-reset: step;
+            list-style: none;
+            padding: 0;
+        }
+
+        .steps > li {
+            position: relative;
+            padding-left: 48px;
+            margin-bottom: 22px;
+        }
+
+        .steps > li::before {
+            counter-increment: step;
+            content: counter(step);
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 32px;
+            height: 32px;
+            background: var(--accent);
+            color: #fff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+
+        .diagram {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            margin: 25px 0;
+            flex-wrap: wrap;
+        }
+
+        .block {
+            padding: 14px 20px;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 0.9em;
+            border: 2px solid;
+            text-align: center;
+        }
+
+        .block-green { background: var(--accent-light); border-color: var(--accent); color: #115e59; }
+        .block-blue  { background: var(--blue-light); border-color: var(--blue); color: #1e40af; }
+        .block-purple{ background: var(--purple-light); border-color: var(--purple); color: #5b21b6; }
+        .block-orange{ background: var(--orange-light); border-color: var(--orange); color: #9a3412; }
+
+        .arrow { font-size: 1.6em; color: var(--muted); }
+
+        .toc {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 18px 24px;
+            margin-bottom: 30px;
+        }
+
+        .toc ul { margin: 8px 0; padding-left: 20px; }
+        .toc li { margin: 4px 0; }
+        .toc a { color: var(--accent); text-decoration: none; }
+        .toc a:hover { text-decoration: underline; }
+
+        .tag {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .tag-green { background: var(--accent-light); color: #115e59; }
+        .tag-blue  { background: var(--blue-light); color: #1e40af; }
+        .tag-red   { background: var(--red-light); color: #991b1b; }
+
+        .footer {
+            margin-top: 50px;
+            padding-top: 20px;
+            border-top: 1px solid #e2e8f0;
+            font-size: 0.85em;
+            color: var(--muted);
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <h1>Интерфейс QSPI в микроконтроллере AT32F405</h1>
+
+    <div class="intro">
+        <p><strong>QSPI (Quad-SPI)</strong> — высокоскоростной последовательный интерфейс для работы с внешней SPI-флэш-памятью в режимах 1/2/4 линий данных. Контроллер QSPI в AT32F405 включает:</p>
+        <ul>
+            <li><strong>Command Slave Port</strong> — порт для доступа к регистрам и командным операциям (стирание, запись, чтение статуса, чтение/запись данных).</li>
+            <li><strong>XIP Slave Port</strong> — порт прямого отображения внешней памяти (Execute-In-Place).</li>
+            <li><strong>QSPI Controller</strong> — ядро, формирующее SPI-команды и управляющее линиями IO0–IO3.</li>
+        </ul>
+        <p>Встроенный <strong>FIFO 128 байт</strong> (TxFIFO/RxFIFO), поддержка PIO и DMA, аппаратный <strong>префетч с 2-канальным кэшем</strong> для XIP.</p>
+    </div>
+
+    <div class="toc">
+        <strong>Содержание:</strong>
+        <ul>
+            <li><a href="#arch">1. Архитектура и режимы работы</a></li>
+            <li><a href="#phases">2. Фазы SPI-команды</a></li>
+            <li><a href="#modes">3. Режимы передачи (1-1-1 … 4-4-4)</a></li>
+            <li><a href="#config">4. Настройка QSPI: пошагово</a></li>
+            <li><a href="#cmdport">5. Работа через командный порт: полные примеры</a></li>
+            <li><a href="#pio-dma">6. PIO и DMA (с учётом FIFO)</a></li>
+            <li><a href="#xip">7. XIP-режим и префетч</a></li>
+            <li><a href="#d-t-mode">8. XIP D-mode и T-mode</a></li>
+            <li><a href="#regs">9. Карта регистров</a></li>
+            <li><a href="#pitfalls">10. Типичные ошибки и ограничения</a></li>
+        </ul>
+    </div>
+
+    <!-- 1 -->
+    <h2 id="arch">1. Архитектура и режимы работы</h2>
+
+    <div class="diagram">
+        <div class="block block-green">Command Slave Port<br><span class="tag tag-green">регистры + команды</span></div>
+        <div class="arrow">→</div>
+        <div class="block block-blue">32-bit Data &amp; Control</div>
+        <div class="arrow">→</div>
+        <div class="block block-orange">TX/RX FIFO<br>128 байт</div>
+        <div class="arrow">→</div>
+        <div class="block block-purple">SPI CTRL<br>IO0–IO3</div>
+    </div>
+
+    <table>
+        <thead>
+            <tr><th>Узел</th><th>Назначение</th></tr>
+        </thead>
+        <tbody>
+            <tr><td><strong>Command Slave Port</strong></td><td>Доступ к регистрам и командным словам <code>CMD_W0…CMD_W3</code>, а также к порту данных <code>DT (0x100)</code>. Используется для команд стирания, записи, чтения статуса и данных.</td></tr>
+            <tr><td><strong>XIP Slave Port</strong></td><td>Прямое отображение внешней памяти в адресное пространство МК (обычно область <code>0x9000_0000</code>).</td></tr>
+            <tr><td><strong>Prefetch (2-channel cache)</strong></td><td>Аппаратный кэш предвыборки для XIP.</td></tr>
+            <tr><td><strong>TXFIFO / RXFIFO</strong></td><td>128-байтные буферы. Упаковка/распаковка 32-битных слов в 8-битный поток и обратно.</td></tr>
+            <tr><td><strong>SPI CTRL</strong></td><td>Формирует CS, CLK, IO0–IO3; поддерживает Mode 0 и Mode 3.</td></tr>
+        </tbody>
+    </table>
+
+    <div class="note">
+        <strong>Важно:</strong> FIFO находится в QSPI, а не в DMA-контроллере. DMA лишь перекладывает данные между FIFO QSPI и памятью.
+    </div>
+
+    <!-- 2 -->
+    <h2 id="phases">2. Фазы SPI-команды</h2>
+
+    <table>
+        <thead>
+            <tr><th>Фаза</th><th>Описание</th><th>Где задаётся</th></tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>Command</strong></td>
+                <td>Код инструкции (1 или 2 байта). Если 2 байта — контроллер отправляет код дважды.</td>
+                <td><code>CMD_W3.INSC</code>, <code>CMD_W1.INSLEN</code></td>
+            </tr>
+            <tr>
+                <td><strong>Address</strong></td>
+                <td>Адрес во флэш: 0–4 байта в командном режиме, 3 или 4 байта в XIP.</td>
+                <td><code>CMD_W0.SPIADR</code>, <code>CMD_W1.ADRLEN</code></td>
+            </tr>
+            <tr>
+                <td><strong>Dummy cycles</strong></td>
+                <td>Пустые такты для подготовки данных флэш. В командном режиме — <code>DUM2</code>, в XIP — <code>XIPR_DUM2</code>/<code>XIPW_DUM2</code>.</td>
+                <td><code>CMD_W1.DUM2</code></td>
+            </tr>
+            <tr>
+                <td><strong>Data</strong></td>
+                <td>Чтение/запись данных; количество байт задаётся <code>CMD_W2.DCNT</code>.</td>
+                <td><code>CMD_W2.DCNT</code>, порт <code>DT (0x100)</code></td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="warn">
+        <strong>Нюанс:</strong> при «Read Status» (05h/35h) и «Write Enable» (06h) поле <code>DCNT</code> должно быть <code>0</code>.
+    </div>
+
+    <!-- 3 -->
+    <h2 id="modes">3. Режимы передачи</h2>
+
+    <table>
+        <thead>
+            <tr><th>Режим</th><th>Команда / Адрес / Данные</th><th>Пример команды</th><th>Примечание</th></tr>
+        </thead>
+        <tbody>
+            <tr><td><strong>Serial (1-1-1)</strong></td><td>1 / 1 / 1</td><td>03h, 02h, 06h</td><td>Классический SPI</td></tr>
+            <tr><td><strong>Dual Output (1-1-2)</strong></td><td>1 / 1 / 2</td><td>3Bh</td><td>Dummy = 8 тактов</td></tr>
+            <tr><td><strong>Dual I/O (1-2-2)</strong></td><td>1 / 2 / 2</td><td>BBh</td><td>Адрес и данные по 2 линиям</td></tr>
+            <tr><td><strong>Quad Output (1-1-4)</strong></td><td>1 / 1 / 4</td><td>6Bh</td><td>Данные по 4 линиям</td></tr>
+            <tr><td><strong>Quad I/O (1-4-4)</strong></td><td>1 / 4 / 4</td><td>EBh</td><td>Адрес и данные по 4 линиям, continuous read</td></tr>
+            <tr><td><strong>DPI (2-2-2)</strong></td><td>2 / 2 / 2</td><td>—</td><td>Всё по 2 линиям</td></tr>
+            <tr><td><strong>QPI (4-4-4)</strong></td><td>4 / 4 / 4</td><td>—</td><td>Всё по 4 линиям</td></tr>
+        </tbody>
+    </table>
+
+    <!-- 4 -->
+    <h2 id="config">4. Настройка QSPI: пошагово</h2>
+
+    <ol class="steps">
+        <li>
+            <strong>Включить тактирование QSPI и GPIO.</strong>
+            <pre><code>crm_periph_clock_enable(CRM_QSPI1_PERIPH_CLOCK, TRUE);
+crm_periph_clock_enable(CRM_GPIOA_PERIPH_CLOCK, TRUE);
+crm_periph_clock_enable(CRM_GPIOB_PERIPH_CLOCK, TRUE);</code></pre>
+            Настройте пины <code>CS, CLK, IO0–IO3</code> в alternate function (AF) для QSPI.
+        </li>
+        <li>
+            <strong>Сбросить контроллер.</strong>
+            <pre><code>qspi_reset();</code></pre>
+        </li>
+        <li>
+            <strong>Настроить делитель частоты.</strong>
+            <pre><code>qspi_clkdiv_set(QSPI_CLK_DIV_4);</code></pre>
+        </li>
+        <li>
+            <strong>Задать размер внешней памяти.</strong>
+            <pre><code>qspi_flash_size_set(24);  // 2^24 = 16 МБайт</code></pre>
+            Сбросное значение <code>0xF000_0000</code> не является корректным размером — перепишите его.
+        </li>
+    </ol>
+
+    <!-- 5 -->
+    <h2 id="cmdport">5. Работа через командный порт: полные примеры</h2>
+
+    <p>Командный порт — это основной способ управления внешней SPI-флэш: стирание, запись, чтение статуса, чтение и запись данных. Каждая операция описывается четырьмя регистрами <code>CMD_W0…CMD_W3</code>, причём <strong><code>CMD_W3</code> пишется последним</strong> и запускает выполнение. Данные читаются/пишутся через порт <code>DT (0x100)</code>, а готовность FIFO отслеживается по <code>FIFOSTS (0x18)</code>.</p>
+
+    <h4>5.1. Вспомогательная функция запуска команды</h4>
+    <pre><code>static void qspi_cmd_run(uint8_t instr, uint32_t addr, uint8_t adrlen,
+                         uint8_t dum2, uint32_t dcnt)
+{
+    /* CMD_W0: адрес во Flash */
+    QSPI-&gt;cmd_w0 = addr;
+
+    /* CMD_W1: INSLEN=1 (биты 25:24), DUM2 (23:16), ADRLEN (2:0) */
+    QSPI-&gt;cmd_w1 = (1u &lt;&lt; 24) | ((uint32_t)dum2 &lt;&lt; 16) | (adrlen &amp; 0x7);
+
+    /* CMD_W2: счётчик данных (для read status/write enable — 0) */
+    QSPI-&gt;cmd_w2 = dcnt;
+
+    /* CMD_W3: код инструкции в битах 31:24 — запуск */
+    QSPI-&gt;cmd_w3 = ((uint32_t)instr &lt;&lt; 24);
+}
+
+static void qspi_wait_cmd_done(void)
+{
+    while ((QSPI-&gt;cmdsts &amp; QSPI_CMDSTS_CMD_DONE) == 0) { }
+    QSPI-&gt;cmdsts = QSPI_CMDSTS_CMD_DONE; /* очистить флаг */
+}</code></pre>
+
+    <div class="note">В библиотеке Artery этому соответствуют функции <code>qspi_cmd_w0_set()</code>…<code>qspi_cmd_w3_set()</code> и <code>qspi_flag_get(QSPI_CMDSTS_CMD_DONE_FLAG)</code>. Имена флагов и полей сверяйте с <code>at32f402_405_qspi.h</code>.</div>
+
+    <h4>5.2. Write Enable (06h)</h4>
+    <p>Обязательный шаг перед любым стиранием или записью во флэш. Адрес не нужен, данные не передаются.</p>
+    <pre><code>qspi_cmd_run(0x06,          /* instruction = WREN */
+             0x00000000,    /* address      = none */
+             0,             /* adrlen       = 0 */
+             0,             /* dummy        = 0 */
+             0);            /* dcnt         = 0 */
+qspi_wait_cmd_done();</code></pre>
+
+    <h4>5.3. Чтение статуса (05h / 35h)</h4>
+    <p>Позволяет узнать, занят ли флэш (бит WIP) или проверить защиту. В командном режиме статус читается через <code>DT</code> (порт данных) — <code>DCNT = 0</code>, а данные забираются из FIFO статуса/данных.</p>
+    <pre><code>uint8_t flash_read_status(uint8_t instr)  /* 0x05 или 0x35 */
+{
+    qspi_cmd_run(instr, 0, 0, 0, 0);
+    qspi_wait_cmd_done();
+
+    /* Дождаться, пока RxFIFO непуст */
+    while ((QSPI-&gt;fifosts &amp; QSPI_FIFOSTS_RX_EMPTY) != 0) { }
+    return (uint8_t)(QSPI-&gt;dt &amp; 0xFF);
+}
+
+static void flash_wait_busy(void)
+{
+    while (flash_read_status(0x05) &amp; 0x01) { }  /* WIP = bit0 */
+}</code></pre>
+
+    <h4>5.4. Стирание сектора (20h, 4 КБ) или блока (D8h)</h4>
+    <p>Команда стирания требует 3-байтный адрес, данных нет (<code>DCNT = 0</code>). Перед стиранием — обязательно WREN.</p>
+    <pre><code>void flash_erase_sector(uint32_t addr)
+{
+    qspi_cmd_run(0x06, 0, 0, 0, 0);            /* WREN */
+    qspi_wait_cmd_done();
+
+    qspi_cmd_run(0x20,                         /* Sector Erase 4K */
+                 addr,
+                 3,                            /* 3-байтный адрес */
+                 0,                            /* dummy = 0 */
+                 0);                           /* dcnt = 0 */
+    qspi_wait_cmd_done();
+    flash_wait_busy();
+}</code></pre>
+
+    <h4>5.5. Запись страницы (02h) через PIO</h4>
+    <p>Флэш программируется страницами (обычно 256 байт). Сначала WREN, затем команда 02h с 3-байтным адресом и <code>DCNT = len</code>. Данные кладутся в <code>DT</code> по мере готовности TxFIFO.</p>
+    <pre><code>void flash_write_page(uint32_t addr, const uint8_t *buf, uint32_t len)
+{
+    qspi_cmd_run(0x06, 0, 0, 0, 0);            /* WREN */
+    qspi_wait_cmd_done();
+
+    qspi_cmd_run(0x02,                         /* Page Program */
+                 addr,
+                 3,                            /* 3-байтный адрес */
+                 0,                            /* dummy = 0 */
+                 len);                         /* сколько байт пишем */
+
+    /* Пишем данные в DT, отслеживая TxFIFO */
+    for (uint32_t i = 0; i &lt; len; i++) {
+        while ((QSPI-&gt;fifosts &amp; QSPI_FIFOSTS_TX_FULL) != 0) { }
+        QSPI-&gt;dt = buf[i];
+    }
+
+    qspi_wait_cmd_done();
+    flash_wait_busy();
+}</code></pre>
+
+    <h4>5.6. Чтение данных (03h, 1-1-1) через PIO</h4>
+    <p>Команда 03h, 3-байтный адрес, dummy = 0, <code>DCNT = len</code>. Данные забираются из <code>DT</code> по мере заполнения RxFIFO.</p>
+    <pre><code>void flash_read(uint32_t addr, uint8_t *buf, uint32_t len)
+{
+    qspi_cmd_run(0x03,                         /* Read */
+                 addr,
+                 3,                            /* 3-байтный адрес */
+                 0,                            /* dummy = 0 */
+                 len);                         /* сколько байт читаем */
+
+    for (uint32_t i = 0; i &lt; len; i++) {
+        while ((QSPI-&gt;fifosts &amp; QSPI_FIFOSTS_RX_EMPTY) != 0) { }
+        buf[i] = (uint8_t)(QSPI-&gt;dt &amp; 0xFF);
+    }
+    qspi_wait_cmd_done();
+}</code></pre>
+
+    <h4>5.7. Быстрое чтение Quad I/O (EBh, 1-4-4) через PIO</h4>
+    <p>Для ускорения чтения используется команда EBh с 4 линиями адреса и данных, dummy обычно 2–4 такта (зависит от флэш). Режим задаётся в <code>CMD_W1</code> (биты режима) и <code>CTRL</code>.</p>
+    <pre><code>void flash_fast_read_quad(uint32_t addr, uint8_t *buf, uint32_t len)
+{
+    /* Включить Quad I/O mode (поля режима в CMD_W1/CTRL — по RM) */
+    qspi_cmd_run(0xEB,                         /* Fast Read Quad I/O */
+                 addr,
+                 3,                            /* 3-байтный адрес */
+                 4,                            /* dummy = 4 такта (проверьте Flash) */
+                 len);
+
+    for (uint32_t i = 0; i &lt; len; i++) {
+        while ((QSPI-&gt;fifosts &amp; QSPI_FIFOSTS_RX_EMPTY) != 0) { }
+        buf[i] = (uint8_t)(QSPI-&gt;dt &amp; 0xFF);
+    }
+    qspi_wait_cmd_done();
+}</code></pre>
+
+    <div class="warn">
+        Точное число dummy-тактов и код continuous-read mode (M7-0) зависят от конкретной микросхемы Flash (Winbond, GD, Macronix и т.д.). Сверяйтесь с её datasheet.
+    </div>
+
+    <h4>5.8. Чтение данных в режиме DMA (P2M)</h4>
+    <p>Для больших объёмов вместо PIO используется DMA handshake. По руководству: при P2M (QSPI читает) <strong>MSIZE = Word</strong>, а размер DMA кратен 4.</p>
+    <pre><code>void flash_read_dma(uint32_t addr, uint32_t *dst, uint32_t words)
+{
+    /* Настройка DMA: P2M, Word, адрес периферии = &amp;QSPI-&gt;dt */
+    dma_init_type d;
+    dma_default_para_init(&amp;d);
+    d.direction             = DMA_DIR_PERIPHERAL_TO_MEMORY;
+    d.peripheral_base_addr  = (uint32_t)&amp;(QSPI-&gt;dt);
+    d.memory_base_addr      = (uint32_t)dst;
+    d.peripheral_data_width = DMA_PERIPHERAL_DATA_WIDTH_WORD;
+    d.memory_data_width     = DMA_MEMORY_DATA_WIDTH_WORD;
+    d.peripheral_inc_enable = FALSE;
+    d.memory_inc_enable     = TRUE;
+    d.buffer_size           = words;
+    dma_init(DMA1_CHANNELx, &amp;d);
+    dmamux_init(DMA1MUX_CHANNELx, DMAMUX_DMAREQ_ID_QSPI1);
+    dmamux_enable(DMA1, TRUE);
+
+    /* Запуск команды чтения с DCNT = words*4 */
+    qspi_cmd_run(0x03, addr, 3, 0, words * 4);
+
+    dma_channel_enable(DMA1_CHANNELx, TRUE);
+    /* ... ожидание завершения ... */
+    qspi_wait_cmd_done();
+}</code></pre>
+
+    <div class="note">
+        При записи (M2P) максимальный блок за одну DMA-транзакцию — <strong>128 байт</strong> (размер FIFO). Большие объёмы разбивайте на несколько передач.
+    </div>
+
+    <!-- 6 -->
+    <h2 id="pio-dma">6. PIO и DMA (с учётом FIFO)</h2>
+
+    <table>
+        <thead>
+            <tr><th>Направление</th><th>Ограничение</th><th>Что настроить</th></tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>P2M (QSPI читает)</strong></td>
+                <td>Минимальный размер — <strong>WORD (4 байта)</strong>; размер DMA кратен 4.</td>
+                <td>MSIZE = Word, buffer_size = 4·N</td>
+            </tr>
+            <tr>
+                <td><strong>M2P (QSPI пишет)</strong></td>
+                <td>Максимум <strong>128 байт</strong> за одну DMA-транзакцию. Размер — в байтах.</td>
+                <td>MSIZE = Byte, несколько запусков DMA</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="warn">
+        <strong>Ограничение из руководства:</strong> при P2M для QSPI MSIZE обязан быть WORD, длина кратна 4. При M2P максимальный блок — 128 байт; большие объёмы разбивайте.
+    </div>
+
+    <!-- 7 -->
+    <h2 id="xip">7. XIP-режим и префетч</h2>
+
+    <p><strong>XIP (Execute-In-Place)</strong> позволяет читать внешнюю флэш по системным адресам (обычно <code>0x9000_0000</code>). В этом режиме:</p>
+    <ul>
+        <li>Используется отдельный порт <code>XIP Slave Port</code> и регистры <code>XIP CMD_W0…W3</code>.</li>
+        <li>Адрес — 3 или 4 байта (в командном режиме допускается 0–4).</li>
+        <li>Префетч с 2-канальным кэшем ускоряет последовательное чтение.</li>
+        <li>Для переключения между командным и XIP-портом используется регистр <code>CTRL (0x10)</code>.</li>
+    </ul>
+
+    <div class="warn">
+        <strong>Критично:</strong> при чтении через XIP-порт <em>нельзя</em> использовать бит Abort (бит 8 в <code>CTRL</code>, при установленном бите 20). Прерывание XIP-доступа этим битом невозможно — переключение портов должно выполняться последовательно. Код переключения должен находиться в основной Flash-памяти МК (не во внешней), чтобы процессор мог его исполнить в момент переключения.
+    </div>
+
+    <!-- 8 -->
+    <h2 id="d-t-mode">8. XIP D-mode и T-mode</h2>
+
+    <table>
+        <thead>
+            <tr><th>Режим</th><th>Суть</th><th>Формула</th></tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>D-mode (Data counter)</strong></td>
+                <td>XIP продолжает читать/писать по последовательным адресам, пока не достигнет порога счётчика или адрес не станет прерывистым.</td>
+                <td>Чтение: <code>N(байт) = XIPR_DCNT × 4</code><br>Запись: <code>N(байт) = XIPW_DCNT × 4</code></td>
+            </tr>
+            <tr>
+                <td><strong>T-mode (Time counter)</strong></td>
+                <td>После чтения/записи XIP отключает ожидание CLK на заданное число тактов; если пауза превышена или адрес прерывается — продолжение останавливается.</td>
+                <td>Чтение: <code>T(тактов) = XIPR_TCNT</code><br>Запись: <code>T(тактов) = XIPW_TCNT</code></td>
+            </tr>
+        </tbody>
+    </table>
+
+    <!-- 9 -->
+    <h2 id="regs">9. Карта регистров QSPI</h2>
+
+    <table>
+        <thead>
+            <tr><th>Регистр</th><th>Смещение</th><th>Сброс</th><th>Назначение</th></tr>
+        </thead>
+        <tbody>
+            <tr><td><code>CMD_W0</code></td><td>0x0</td><td>0x0000 0000</td><td>Адрес SPI Flash (<code>SPIADR</code>)</td></tr>
+            <tr><td><code>CMD_W1</code></td><td>0x4</td><td>0x0100 0003</td><td>PEMEN, INSLEN, DUM2, ADRLEN</td></tr>
+            <tr><td><code>CMD_W2</code></td><td>0x8</td><td>0x0000 0000</td><td>Счётчик данных <code>DCNT</code></td></tr>
+            <tr><td><code>CMD_W3</code></td><td>0xC</td><td>0x0000 0000</td><td>Код инструкции <code>INSC</code>, <code>PEMOPC</code></td></tr>
+            <tr><td><code>CTRL</code></td><td>0x10</td><td>0x0010 0083</td><td>Управление портами, Abort и пр.</td></tr>
+            <tr><td><code>FIFOSTS</code></td><td>0x18</td><td>0x0000 0001</td><td>Статус FIFO (уровни, готовность)</td></tr>
+            <tr><td><code>CTRL2</code></td><td>0x20</td><td>0x0000 0000</td><td>Доп. управление</td></tr>
+            <tr><td><code>CMDSTS</code></td><td>0x24</td><td>0x0000 0000</td><td>Статус выполнения команды</td></tr>
+            <tr><td><code>RSTS</code></td><td>0x28</td><td>0x0000 0000</td><td>Статус сброса</td></tr>
+            <tr><td><code>FSIZE</code></td><td>0x2C</td><td>0xF000 0000</td><td>Размер внешней Flash</td></tr>
+            <tr><td><code>XIP CMD_W0</code></td><td>0x30</td><td>0x0000 3000</td><td>XIP: адрес</td></tr>
+            <tr><td><code>XIP CMD_W1</code></td><td>0x34</td><td>0x0000 2000</td><td>XIP: длины, dummy</td></tr>
+            <tr><td><code>XIP CMD_W2</code></td><td>0x38</td><td>0x0F01 0F01</td><td>XIP: счётчики D/T</td></tr>
+            <tr><td><code>XIP CMD_W3</code></td><td>0x3C</td><td>0x0000 0000</td><td>XIP: код инструкции</td></tr>
+            <tr><td><code>CTRL3</code></td><td>0x40</td><td>0x0000 0000</td><td>Выбор режимов XIP</td></tr>
+            <tr><td><code>REV</code></td><td>0x50</td><td>0x0001 0500</td><td>Версия</td></tr>
+            <tr><td><code>DT</code></td><td>0x100</td><td>0x0000 0000</td><td>Порт данных</td></tr>
+        </tbody>
+    </table>
+
+    <!-- 10 -->
+    <h2 id="pitfalls">10. Типичные ошибки и ограничения</h2>
+
+    <table>
+        <thead>
+            <tr><th>Проблема</th><th>Причина</th><th>Решение</th></tr>
+        </thead>
+        <tbody>
+            <tr><td>Команда не выполняется</td><td>Регистры <code>CMD_W0…W3</code> записаны не в том порядке</td><td>Писать последовательно, <code>CMD_W3</code> — последним</td></tr>
+            <tr><td>DMA P2M читает мусор</td><td>MSIZE не Word или размер не кратен 4</td><td>MSIZE = Word, buffer_size = 4·N</td></tr>
+            <tr><td>DMA M2P пишет не всё</td><td>Блок &gt; 128 байт за одну транзакцию</td><td>Разбить на несколько DMA-передач по ≤128 байт</td></tr>
+            <tr><td>XIP не читается</td><td>Не переключён порт <code>CTRL</code>, либо Abort установлен</td><td>Переключить порт последовательно; не использовать Abort при XIP-чтении</td></tr>
+            <tr><td>Префетч не помогает</td><td>Не включён или 2-канальный кэш не сконфигурирован</td><td>Включить prefetch в <code>CTRL</code>/<code>CTRL2</code></td></tr>
+            <tr><td>FSIZE оставлен по сбросу</td><td>Сбросное значение <code>0xF000_0000</code> не является корректным размером</td><td>Явно задать размер внешней Flash</td></tr>
+            <tr><td>Неверная частота CLK</td><td>Делитель не соответствует возможностям Flash</td><td>Проверить <code>qspi_clkdiv_set()</code> и спецификацию Flash</td></tr>
+        </tbody>
+    </table>
+
+    <div class="warn">
+        <strong>Имена функций и битов могут отличаться</strong> между версиями Artery Firmware Library. Всегда сверяйтесь с заголовочными файлами <code>at32f402_405_qspi.h</code> и вашим SDK. Значения offset’ов и битовые поля взяты непосредственно из Reference Manual Rev 2.02 (стр. 496–504).
+    </div>
+
+    <div class="footer">
+        Руководство по QSPI для AT32F405 · на основе AT32F402/405 Reference Manual (Rev 2.02), раздел 23 «Quad-SPI interface».
+    </div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QSPI: командный порт, DMA и режим QPI (AT32F405)</title>
+    <style>
+        :root {
+            --bg: #f5f7fa;
+            --text: #1e293b;
+            --muted: #64748b;
+            --accent: #0f766e;
+            --accent-light: #ccfbf1;
+            --blue: #2563eb;
+            --blue-light: #dbeafe;
+            --orange: #ea580c;
+            --orange-light: #ffedd5;
+            --purple: #7c3aed;
+            --purple-light: #ede9fe;
+            --red: #dc2626;
+            --red-light: #fee2e2;
+            --code-bg: #1e293b;
+            --code-text: #e2e8f0;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.65;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 40px;
+            border-radius: 14px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+        }
+        h1 {
+            font-size: 2em;
+            margin-top: 0;
+            color: #0f172a;
+            border-bottom: 3px solid var(--accent);
+            padding-bottom: 12px;
+        }
+        h2 {
+            font-size: 1.4em;
+            margin-top: 40px;
+            color: #0f172a;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        h2::before {
+            content: "";
+            display: inline-block;
+            width: 6px;
+            height: 24px;
+            background: var(--accent);
+            border-radius: 3px;
+        }
+        h3 { font-size: 1.15em; margin-top: 25px; color: #1e293b; }
+        h4 { font-size: 1.02em; margin-top: 20px; color: #0f172a; }
+        p { margin: 12px 0; }
+        .intro {
+            background: var(--accent-light);
+            border-left: 4px solid var(--accent);
+            padding: 16px 20px;
+            border-radius: 6px;
+            margin-bottom: 30px;
+        }
+        .warn {
+            background: var(--orange-light);
+            border-left: 4px solid var(--orange);
+            padding: 14px 18px;
+            border-radius: 6px;
+            margin: 18px 0;
+        }
+        .note {
+            background: var(--blue-light);
+            border-left: 4px solid var(--blue);
+            padding: 14px 18px;
+            border-radius: 6px;
+            margin: 18px 0;
+        }
+        pre {
+            background: var(--code-bg);
+            color: var(--code-text);
+            padding: 18px 20px;
+            border-radius: 10px;
+            overflow-x: auto;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 0.86em;
+            line-height: 1.55;
+            margin: 14px 0;
+        }
+        code { font-family: 'Consolas', 'Monaco', monospace; }
+        :not(pre) > code {
+            background: #e2e8f0;
+            color: #be123c;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 18px 0;
+            font-size: 0.92em;
+        }
+        th { background: #2d3748; color: #fff; padding: 10px 12px; text-align: left; }
+        td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+        tr:nth-child(even) td { background: #f8fafc; }
+        .toc {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 18px 24px;
+            margin-bottom: 30px;
+        }
+        .toc ul { margin: 8px 0; padding-left: 20px; }
+        .toc li { margin: 4px 0; }
+        .toc a { color: var(--accent); text-decoration: none; }
+        .toc a:hover { text-decoration: underline; }
+        .badge {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: bold;
+            text-transform: uppercase;
+        }
+        .badge-green { background: var(--accent-light); color: #115e59; }
+        .badge-blue  { background: var(--blue-light); color: #1e40af; }
+        .badge-orange{ background: var(--orange-light); color: #9a3412; }
+        .footer {
+            margin-top: 50px; padding-top: 20px; border-top: 1px solid #e2e8f0;
+            font-size: 0.85em; color: var(--muted); text-align: center;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <h1>QSPI: командный порт, DMA и режим QPI</h1>
+
+    <div class="intro">
+        <p>Вопросы, которые разбираем на этой странице:</p>
+        <ul>
+            <li>Подразумевает ли работа через <strong>командный порт</strong> обязательное использование DMA?</li>
+            <li>Как устроен режим <strong>QPI (4-4-4)</strong> и как его настроить в AT32F405?</li>
+        </ul>
+    </div>
+
+    <div class="toc">
+        <strong>Содержание:</strong>
+        <ul>
+            <li><a href="#cmd-dma">1. Командный порт и DMA: связь и независимость</a></li>
+            <li><a href="#combinations">2. Четыре комбинации: порт × способ передачи</a></li>
+            <li><a href="#qpi">3. Режим QPI (4-4-4): что это</a></li>
+            <li><a href="#qpi-config">4. Настройка QPI: пошагово</a></li>
+            <li><a href="#qpi-example">5. Пример работы в QPI через командный порт</a></li>
+            <li><a href="#qpi-dma">6. QPI + DMA: особенности</a></li>
+            <li><a href="#pitfalls">7. Ограничения и типичные ошибки</a></li>
+        </ul>
+    </div>
+
+    <!-- 1 -->
+    <h2 id="cmd-dma">1. Командный порт и DMA: связь и независимость</h2>
+
+    <p><strong>Командный порт (Command Slave Port)</strong> — это один из двух способов доступа к контроллеру QSPI (второй — XIP-порт). Он даёт доступ к регистрам <code>CMD_W0…CMD_W3</code>, статусам и порту данных <code>DT (0x100)</code>. Через него выполняются команды стирания, записи, чтения статуса и данных.</p>
+
+    <p><strong>DMA</strong> — это отдельный механизм перемещения данных между FIFO QSPI и памятью. Он не является частью командного порта и не обязателен для него.</p>
+
+    <div class="note">
+        <strong>Ключевая мысль:</strong> командный порт отвечает на вопрос «<em>какую команду и с какими параметрами выполнить</em>», а PIO/DMA — на вопрос «<em>как перемещать данные между FIFO и памятью</em>». Это ортогональные вещи.
+    </div>
+
+    <h3>Когда DMA нужен, а когда нет</h3>
+    <table>
+        <thead>
+            <tr><th>Ситуация</th><th>PIO достаточно?</th><th>DMA нужен?</th></tr>
+        </thead>
+        <tbody>
+            <tr><td>Write Enable (06h), Erase (20h), Read Status (05h)</td><td>Да (данных нет или 1 байт)</td><td>Нет</td></tr>
+            <tr><td>Запись страницы 256 байт</td><td>Да, но медленнее</td><td>Желателен для скорости</td></tr>
+            <tr><td>Чтение большого блока (КБ+)</td><td>Технически да, но CPU занят</td><td>Да, для потока</td></tr>
+            <tr><td>Чтение ID / статуса</td><td>Да</td><td>Нет</td></tr>
+        </tbody>
+    </table>
+
+    <p>То есть <strong>командный порт прекрасно работает в PIO-режиме</strong>: процессор сам пишет/читает <code>DT</code>, опрашивая <code>FIFOSTS</code>. DMA подключается к тому же порту <code>DT</code>, когда нужен потоковый обмен.</p>
+
+    <!-- 2 -->
+    <h2 id="combinations">2. Четыре комбинации: порт × способ передачи</h2>
+
+    <table>
+        <thead>
+            <tr><th>Порт</th><th>PIO</th><th>DMA</th></tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td><strong>Command Slave Port</strong></td>
+                <td>CPU пишет/читает <code>DT</code>, опрашивает <code>FIFOSTS</code></td>
+                <td>DMA handshake к <code>DT</code>, порог FIFO в словах</td>
+            </tr>
+            <tr>
+                <td><strong>XIP Slave Port</strong></td>
+                <td>Прямое чтение по системному адресу (memory-mapped)</td>
+                <td>Обычно не применяется: XIP — это доступ через шину, а не через FIFO</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="warn">
+        <strong>Важно:</strong> DMA handshake в руководстве описан именно для <em>порта данных командного порта</em> (Data Port). XIP-порт работает через прямое отображение адресов и в DMA handshake не нуждается.
+    </div>
+
+    <!-- 3 -->
+    <h2 id="qpi">3. Режим QPI (4-4-4): что это</h2>
+
+    <p><strong>QPI (Quad Peripheral Interface)</strong> — режим, в котором <strong>все фазы команды</strong> передаются по четырём линиям <code>IO0–IO3</code>:</p>
+    <ul>
+        <li><strong>Команда</strong> — 4 линии (2 такта на байт);</li>
+        <li><strong>Адрес</strong> — 4 линии;</li>
+        <li><strong>Данные</strong> — 4 линии.</li>
+    </ul>
+
+    <p>Обозначение <strong>4-4-4</strong> означает: команда / адрес / данные — по 4 линии. Это отличается от Quad I/O (1-4-4, команда EBh), где команда идёт по одной линии, а адрес и данные — по четырём.</p>
+
+    <table>
+        <thead>
+            <tr><th>Режим</th><th>Команда</th><th>Адрес</th><th>Данные</th><th>Пример</th></tr>
+        </thead>
+        <tbody>
+            <tr><td>Quad I/O (1-4-4)</td><td>1 линия</td><td>4 линии</td><td>4 линии</td><td>EBh</td></tr>
+            <tr><td><strong>QPI (4-4-4)</strong></td><td>4 линии</td><td>4 линии</td><td>4 линии</td><td>— (зависит от Flash)</td></tr>
+        </tbody>
+    </table>
+
+    <h3>Зачем нужен QPI</h3>
+    <ul>
+        <li>Максимальная пропускная способность: даже команда передаётся в 4 раза быстрее.</li>
+        <li>Меньше накладных расходов на коротких командах (статус, write enable).</li>
+        <li>Упрощение таймингов: все фазы одинаково широкие.</li>
+    </ul>
+
+    <div class="note">
+        <strong>Осторожно:</strong> не все SPI Flash поддерживают QPI. Проверьте datasheet вашей микросхемы: обычно есть команда включения QPI (например, <code>38h</code> — Enter QPI Mode, <code>FFh</code> — Exit QPI Mode у Winbond). После включения QPI флэш ожидает все команды уже по 4 линиям — включая Write Enable и Read Status.
+    </div>
+
+    <!-- 4 -->
+    <h2 id="qpi-config">4. Настройка QPI: пошагово</h2>
+
+    <p>Последовательность для AT32F405 (имена функций — по Artery Firmware Library, сверяйтесь с вашим SDK):</p>
+
+    <h3>Шаг 1. Базовая инициализация QSPI</h3>
+    <pre><code>crm_periph_clock_enable(CRM_QSPI1_PERIPH_CLOCK, TRUE);
+qspi_reset();
+qspi_clkdiv_set(QSPI_CLK_DIV_4);       /* подобрать под Flash */
+qspi_flash_size_set(24);               /* 2^24 = 16 МБ */</code></pre>
+
+    <h3>Шаг 2. Перевести Flash в QPI (команда по 1 линии!)</h3>
+    <p>Пока флэш ещё в обычном режиме, отправьте команду включения QPI <strong>в serial-режиме (1-1-1)</strong>. Например, у Winbond это <code>38h</code>.</p>
+    <pre><code>/* Команда Enter QPI: 1 линия команды, без адреса и данных */
+qspi_cmd_run(0x38, 0, 0, 0, 0);   /* 1-1-1, пока Flash в SPI */
+qspi_wait_cmd_done();</code></pre>
+
+    <div class="warn">
+        Команда включения QPI у разных производителей отличается (Winbond 38h, Macronix 35h и т.д.). Сверьтесь с datasheet. После этой команды флэш перестаёт понимать команды по 1 линии.
+    </div>
+
+    <h3>Шаг 3. Переключить контроллер QSPI в режим QPI</h3>
+    <p>В контроллере QSPI нужно включить режим, при котором команда, адрес и данные передаются по 4 линиям. Это делается через поля режима в <code>CMD_W1</code> / <code>CTRL</code> (конкретные биты — по RM и заголовочному файлу).</p>
+    <pre><code>/* Псевдокод: включить QPI (4-4-4) для командного порта */
+qspi_cmd_mode_set(QSPI_CMD_MODE_QPI);   /* имя функции зависит от SDK */</code></pre>
+
+    <h3>Шаг 4. Дальнейшие команды — уже в QPI</h3>
+    <p>Теперь Write Enable, Read Status, Page Program, Read Data отправляются как 4-4-4. Структура вызова та же: <code>CMD_W0…W3</code> + <code>DT</code>.</p>
+
+    <!-- 5 -->
+    <h2 id="qpi-example">5. Пример работы в QPI через командный порт</h2>
+
+    <p>Ниже — условный пример чтения данных в QPI. Обратите внимание: логика та же, что и в обычном командном порте, меняется только режим линий.</p>
+
+    <h4>5.1. Write Enable в QPI</h4>
+    <pre><code>/* После включения QPI команда 06h идёт по 4 линиям */
+qspi_cmd_run(0x06, 0, 0, 0, 0);
+qspi_wait_cmd_done();</code></pre>
+
+    <h4>5.2. Read Status в QPI</h4>
+    <pre><code>uint8_t qpi_read_status(void)
+{
+    qspi_cmd_run(0x05, 0, 0, 0, 0);
+    qspi_wait_cmd_done();
+
+    while ((QSPI-&gt;fifosts &amp; QSPI_FIFOSTS_RX_EMPTY) != 0) { }
+    return (uint8_t)(QSPI-&gt;dt &amp; 0xFF);
+}</code></pre>
+
+    <h4>5.3. Чтение данных в QPI (PIO)</h4>
+    <pre><code>void qpi_read(uint32_t addr, uint8_t *buf, uint32_t len)
+{
+    qspi_cmd_run(0x03,          /* Read (в QPI — по 4 линиям) */
+                 addr,
+                 3,             /* 3-байтный адрес */
+                 0,             /* dummy */
+                 len);
+
+    for (uint32_t i = 0; i &lt; len; i++) {
+        while ((QSPI-&gt;fifosts &amp; QSPI_FIFOSTS_RX_EMPTY) != 0) { }
+        buf[i] = (uint8_t)(QSPI-&gt;dt &amp; 0xFF);
+    }
+    qspi_wait_cmd_done();
+}</code></pre>
+
+    <h4>5.4. Запись страницы в QPI (PIO)</h4>
+    <pre><code>void qpi_write_page(uint32_t addr, const uint8_t *buf, uint32_t len)
+{
+    qspi_cmd_run(0x06, 0, 0, 0, 0);
+    qspi_wait_cmd_done();
+
+    qspi_cmd_run(0x02, addr, 3, 0, len);
+
+    for (uint32_t i = 0; i &lt; len; i++) {
+        while ((QSPI-&gt;fifosts &amp; QSPI_FIFOSTS_TX_FULL) != 0) { }
+        QSPI-&gt;dt = buf[i];
+    }
+    qspi_wait_cmd_done();
+}</code></pre>
+
+    <div class="note">
+        В QPI команда, адрес и данные передаются по 4 линиям, но <strong>логика <code>CMD_W0…W3</code> и порта <code>DT</code> не меняется</strong>. Меняется только физический режим линий, который настраивается в контроллере.
+    </div>
+
+    <!-- 6 -->
+    <h2 id="qpi-dma">6. QPI + DMA: особенности</h2>
+
+    <p>DMA можно использовать и в QPI — точно так же, как в других режимах, поскольку DMA работает с портом <code>DT</code>, а не с линиями. Ограничения те же (из руководства, раздел 23.3.3):</p>
+
+    <table>
+        <thead>
+            <tr><th>Направление</th><th>Ограничение</th></tr>
+        </thead>
+        <tbody>
+            <tr><td>P2M (QSPI читает)</td><td>MSIZE = Word, размер кратен 4</td></tr>
+            <tr><td>M2P (QSPI пишет)</td><td>Максимум 128 байт за одну DMA-транзакцию</td></tr>
+        </tbody>
+    </table>
+
+    <p>Пример чтения в QPI + DMA:</p>
+    <pre><code>/* Настройка DMA P2M, Word */
+dma_init_struct.direction             = DMA_DIR_PERIPHERAL_TO_MEMORY;
+dma_init_struct.peripheral_base_addr  = (uint32_t)&amp;(QSPI-&gt;dt);
+dma_init_struct.memory_base_addr      = (uint32_t)dst;
+dma_init_struct.peripheral_data_width = DMA_PERIPHERAL_DATA_WIDTH_WORD;
+dma_init_struct.memory_data_width     = DMA_MEMORY_DATA_WIDTH_WORD;
+dma_init_struct.buffer_size           = words;   /* words * 4 байта */
+dma_init(DMA1_CHANNELx, &amp;dma_init_struct);
+dmamux_init(DMA1MUX_CHANNELx, DMAMUX_DMAREQ_ID_QSPI1);
+
+/* Запуск команды QPI Read с DCNT = words*4 */
+qspi_cmd_run(0x03, addr, 3, 0, words * 4);
+
+dma_channel_enable(DMA1_CHANNELx, TRUE);
+/* ... ожидание завершения DMA и команды ... */</code></pre>
+
+    <!-- 7 -->
+    <h2 id="pitfalls">7. Ограничения и типичные ошибки</h2>
+
+    <table>
+        <thead>
+            <tr><th>Проблема</th><th>Причина</th><th>Решение</th></tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>Flash не отвечает после включения QPI</td>
+                <td>Команда Enter QPI отправлена уже в QPI-режиме контроллера, или наоборот</td>
+                <td>Сначала отправить Enter QPI в 1-1-1, затем переключить контроллер</td>
+            </tr>
+            <tr>
+                <td>QPI не поддерживается Flash</td>
+                <td>Микросхема не умеет 4-4-4</td>
+                <td>Проверить datasheet; использовать 1-4-4 (EBh) вместо QPI</td>
+            </tr>
+            <tr>
+                <td>DMA P2M читает мусор</td>
+                <td>MSIZE не Word или размер не кратен 4</td>
+                <td>MSIZE = Word, buffer_size = 4·N</td>
+            </tr>
+            <tr>
+                <td>DMA M2P пишет не всё</td>
+                <td>Блок &gt; 128 байт</td>
+                <td>Разбить на несколько DMA-передач ≤128 байт</td>
+            </tr>
+            <tr>
+                <td>Команда не выполняется</td>
+                <td><code>CMD_W3</code> записан не последним</td>
+                <td>Писать <code>CMD_W0→W1→W2→W3</code></td>
+            </tr>
+            <tr>
+                <td>После QPI нельзя вернуться в SPI</td>
+                <td>Не отправлена команда Exit QPI</td>
+                <td>Отправить Exit QPI (например, FFh) в QPI-режиме, затем переключить контроллер</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="warn">
+        <strong>Имена функций и битов</strong> могут отличаться между версиями Artery Firmware Library. Всегда сверяйтесь с <code>at32f402_405_qspi.h</code> и вашим SDK. Конкретные биты режима QPI в <code>CMD_W1</code>/<code>CTRL</code> смотрите в полном Reference Manual (в предоставленном фрагменте стр. 496–504 они не расписаны построчно).
+    </div>
+
+    <div class="footer">
+        QSPI AT32F405: командный порт, DMA и QPI · на основе AT32F402/405 Reference Manual (Rev 2.02), раздел 23.
+    </div>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DMA в AT32F405 — полное руководство</title>
+    <style>
+        :root {
+            --bg: #f5f7fa;
+            --text: #1e293b;
+            --muted: #64748b;
+            --accent: #2563eb;
+            --accent-light: #dbeafe;
+            --green: #16a34a;
+            --green-light: #dcfce7;
+            --orange: #ea580c;
+            --orange-light: #ffedd5;
+            --purple: #7c3aed;
+            --purple-light: #ede9fe;
+            --red: #dc2626;
+            --red-light: #fee2e2;
+            --code-bg: #1e293b;
+            --code-text: #e2e8f0;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.65;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1100px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 40px;
+            border-radius: 14px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+        }
+
+        h1 {
+            font-size: 2em;
+            margin-top: 0;
+            color: #0f172a;
+            border-bottom: 3px solid var(--accent);
+            padding-bottom: 12px;
+        }
+
+        h2 {
+            font-size: 1.4em;
+            margin-top: 40px;
+            color: #0f172a;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        h2::before {
+            content: "";
+            display: inline-block;
+            width: 6px;
+            height: 24px;
+            background: var(--accent);
+            border-radius: 3px;
+        }
+
+        h3 {
+            font-size: 1.15em;
+            margin-top: 25px;
+            color: #1e293b;
+        }
+
+        p { margin: 12px 0; }
+
+        .intro {
+            background: var(--accent-light);
+            border-left: 4px solid var(--accent);
+            padding: 16px 20px;
+            border-radius: 6px;
+            margin-bottom: 30px;
+        }
+
+        .warn {
+            background: var(--orange-light);
+            border-left: 4px solid var(--orange);
+            padding: 14px 18px;
+            border-radius: 6px;
+            margin: 18px 0;
+        }
+
+        .note {
+            background: var(--green-light);
+            border-left: 4px solid var(--green);
+            padding: 14px 18px;
+            border-radius: 6px;
+            margin: 18px 0;
+        }
+
+        pre {
+            background: var(--code-bg);
+            color: var(--code-text);
+            padding: 18px 20px;
+            border-radius: 10px;
+            overflow-x: auto;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 0.88em;
+            line-height: 1.55;
+            margin: 14px 0;
+        }
+
+        code {
+            font-family: 'Consolas', 'Monaco', monospace;
+        }
+
+        :not(pre) > code {
+            background: #e2e8f0;
+            color: #be123c;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 18px 0;
+            font-size: 0.93em;
+        }
+
+        th {
+            background: #2d3748;
+            color: #fff;
+            padding: 10px 12px;
+            text-align: left;
+        }
+
+        td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #e2e8f0;
+            vertical-align: top;
+        }
+
+        tr:nth-child(even) td { background: #f8fafc; }
+
+        .steps {
+            counter-reset: step;
+            list-style: none;
+            padding: 0;
+        }
+
+        .steps > li {
+            position: relative;
+            padding-left: 48px;
+            margin-bottom: 22px;
+        }
+
+        .steps > li::before {
+            counter-increment: step;
+            content: counter(step);
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 32px;
+            height: 32px;
+            background: var(--accent);
+            color: #fff;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+
+        .diagram {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin: 25px 0;
+            flex-wrap: wrap;
+        }
+
+        .buf {
+            width: 130px;
+            height: 70px;
+            border-radius: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 0.85em;
+            border: 2px solid;
+            transition: all 0.3s;
+        }
+
+        .buf-a {
+            background: var(--green-light);
+            border-color: var(--green);
+            color: #166534;
+        }
+
+        .buf-b {
+            background: var(--purple-light);
+            border-color: var(--purple);
+            color: #5b21b6;
+        }
+
+        .dma-box {
+            background: var(--accent-light);
+            border: 2px solid var(--accent);
+            border-radius: 10px;
+            padding: 10px 18px;
+            font-weight: bold;
+            color: #1e40af;
+            text-align: center;
+            font-size: 0.9em;
+        }
+
+        .arrow {
+            font-size: 1.6em;
+            color: var(--muted);
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .tag-green { background: var(--green-light); color: #166534; }
+        .tag-purple { background: var(--purple-light); color: #5b21b6; }
+        .tag-blue { background: var(--accent-light); color: #1e40af; }
+        .tag-red { background: var(--red-light); color: #991b1b; }
+
+        .toc {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 18px 24px;
+            margin-bottom: 30px;
+        }
+
+        .toc ul { margin: 8px 0; padding-left: 20px; }
+        .toc li { margin: 4px 0; }
+        .toc a { color: var(--accent); text-decoration: none; }
+        .toc a:hover { text-decoration: underline; }
+
+        .footer {
+            margin-top: 50px;
+            padding-top: 20px;
+            border-top: 1px solid #e2e8f0;
+            font-size: 0.85em;
+            color: var(--muted);
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <h1>DMA в микроконтроллере AT32F405</h1>
+
+    <div class="intro">
+        <p><strong>DMA (Direct Memory Access — прямой доступ к памяти)</strong> — это аппаратный контроллер, который переносит данные между периферией и памятью (или памятью и памятью) <strong>без участия CPU</strong>. Процессор только настраивает DMA и получает прерывание по завершении. Это освобождает ядро Cortex-M4F для вычислений и снижает энергопотребление.</p>
+        <p>В AT32F405 есть <strong>два DMA-контроллера (DMA1 и DMA2)</strong>, по <strong>7 каналов</strong> в каждом (итого 14), а также <strong>DMAMUX</strong> — мультиплексор запросов, который позволяет привязать запрос любого периферийного устройства к любому каналу.</p>
+    </div>
+
+    <div class="toc">
+        <strong>Содержание:</strong>
+        <ul>
+            <li><a href="#basics">1. Основные понятия</a></li>
+            <li><a href="#config">2. Пошаговая настройка DMA</a></li>
+            <li><a href="#modes">3. Режимы работы (P2M, M2P, M2M)</a></li>
+            <li><a href="#pingpong">4. Ping-Pong: два буфера (двойная буферизация)</a></li>
+            <li><a href="#irq">5. Обработка прерываний и выбор буфера</a></li>
+            <li><a href="#manual">6. Альтернатива: ручное переключение буферов</a></li>
+            <li><a href="#pitfalls">7. Типичные ошибки и советы</a></li>
+        </ul>
+    </div>
+
+    <!-- 1 -->
+    <h2 id="basics">1. Основные понятия</h2>
+
+    <table>
+        <thead>
+            <tr><th>Термин</th><th>Описание</th></tr>
+        </thead>
+        <tbody>
+            <tr><td><strong>Канал (Channel)</strong></td><td>DMA1 и DMA2 имеют по 7 каналов. Каждый канал настраивается независимо (адреса, размер, приоритет).</td></tr>
+            <tr><td><strong>DMAMUX</strong></td><td>Мультиплексор запросов. Связывает конкретный запрос периферии (например, <code>ADC1</code>, <code>USART1_TX</code>) с выбранным каналом DMA. Без настройки DMAMUX периферийный DMA не работает.</td></tr>
+            <tr><td><strong>Направление</strong></td><td><code>P2M</code> — периферия → память (чтение); <code>M2P</code> — память → периферия (запись); <code>M2M</code> — память → память.</td></tr>
+            <tr><td><strong>Разрядность</strong></td><td>Байт (8 бит), полуслово (16 бит), слово (32 бита). Разрядность источника и приёмника может различаться.</td></tr>
+            <tr><td><strong>Инкремент</strong></td><td>Автоматическое увеличение адреса после каждого переноса. Для периферийных регистров обычно <em>выключен</em>, для памяти — <em>включён</em>.</td></tr>
+            <tr><td><strong>Циклический режим</strong></td><td>После завершения счётчика канал автоматически перезапускается с начала. Нужен для непрерывных потоков.</td></tr>
+            <tr><td><strong>Ping-Pong</strong></td><td>Двойная буферизация: DMA поочерёдно пишет в два буфера, CPU обрабатывает тот, что уже заполнен.</td></tr>
+        </tbody>
+    </table>
+
+    <!-- 2 -->
+    <h2 id="config">2. Пошаговая настройка DMA</h2>
+
+    <p>Настройка DMA в AT32F405 выполняется через библиотеку <em>Artery Firmware Library</em> (или напрямую через регистры). Ниже — стандартная последовательность.</p>
+
+    <ol class="steps">
+        <li>
+            <strong>Включить тактирование DMA.</strong>
+            <pre><code>crm_periph_clock_enable(CRM_DMA1_PERIPH_CLOCK, TRUE);</code></pre>
+        </li>
+        <li>
+            <strong>Сбросить канал</strong> (рекомендуется, чтобы очистить старые настройки).
+            <pre><code>dma_reset(DMA1_CHANNEL1);</code></pre>
+        </li>
+        <li>
+            <strong>Заполнить структуру инициализации.</strong>
+            <pre><code>dma_init_type dma_init_struct;
+dma_default_para_init(&amp;dma_init_struct);
+
+dma_init_struct.buffer_size          = 100;                        // сколько элементов
+dma_init_struct.direction            = DMA_DIR_PERIPHERAL_TO_MEMORY;
+dma_init_struct.memory_base_addr     = (uint32_t)rx_buffer;
+dma_init_struct.memory_data_width    = DMA_MEMORY_DATA_WIDTH_HALFWORD;
+dma_init_struct.memory_inc_enable    = TRUE;                      // адрес в памяти растёт
+dma_init_struct.peripheral_base_addr = (uint32_t)&amp;(ADC1-&gt;odt);
+dma_init_struct.peripheral_data_width= DMA_PERIPHERAL_DATA_WIDTH_HALFWORD;
+dma_init_struct.peripheral_inc_enable= FALSE;                     // адрес регистра фиксирован
+dma_init_struct.priority             = DMA_PRIORITY_HIGH;
+dma_init_struct.loop_mode_enable     = TRUE;                      // циклический режим</code></pre>
+        </li>
+        <li>
+            <strong>Применить настройки к каналу.</strong>
+            <pre><code>dma_init(DMA1_CHANNEL1, &amp;dma_init_struct);</code></pre>
+        </li>
+        <li>
+            <strong>Настроить DMAMUX</strong> — обязательно для P2M и M2P.
+            <pre><code>dmamux_enable(DMA1, TRUE);
+dmamux_init(DMA1MUX_CHANNEL1, DMAMUX_DMAREQ_ID_ADC1);</code></pre>
+            <div class="warn">Без DMAMUX канал DMA не узнает, какой запрос периферии он должен обслуживать, и не запустится.</div>
+        </li>
+        <li>
+            <strong>Настроить прерывания (если нужно).</strong>
+            <pre><code>dma_interrupt_enable(DMA1_CHANNEL1, DMA_FDT_INT, TRUE);
+nvic_irq_enable(DMA1_Channel1_IRQn, 0, 0);</code></pre>
+        </li>
+        <li>
+            <strong>Включить канал.</strong>
+            <pre><code>dma_channel_enable(DMA1_CHANNEL1, TRUE);</code></pre>
+        </li>
+    </ol>
+
+    <!-- 3 -->
+    <h2 id="modes">3. Режимы работы</h2>
+
+    <h3>P2M — периферия → память</h3>
+    <p>Используется при чтении данных: ADC, UART RX, SPI RX. Адрес периферии фиксирован, адрес памяти инкрементируется.</p>
+    <pre><code>dma_init_struct.direction            = DMA_DIR_PERIPHERAL_TO_MEMORY;
+dma_init_struct.peripheral_inc_enable= FALSE;
+dma_init_struct.memory_inc_enable    = TRUE;</code></pre>
+
+    <h3>M2P — память → периферия</h3>
+    <p>Используется при передаче: UART TX, SPI TX, ЦАП. Адрес памяти инкрементируется, адрес периферии фиксирован.</p>
+    <pre><code>dma_init_struct.direction            = DMA_DIR_MEMORY_TO_PERIPHERAL;
+dma_init_struct.peripheral_inc_enable= FALSE;
+dma_init_struct.memory_inc_enable    = TRUE;</code></pre>
+
+    <h3>M2M — память → память</h3>
+    <p>Оба адреса инкрементируются. Часто используется для быстрой инициализации массивов.</p>
+    <pre><code>dma_init_struct.direction            = DMA_DIR_MEMORY_TO_MEMORY;
+dma_init_struct.peripheral_inc_enable= TRUE;
+dma_init_struct.memory_inc_enable    = TRUE;</code></pre>
+
+    <div class="note">Для M2M DMAMUX обычно не требуется (запрос генерируется программно), но проверяйте требования конкретной библиотеки.</div>
+
+    <!-- 4 -->
+    <h2 id="pingpong">4. Ping-Pong: два буфера (двойная буферизация)</h2>
+
+    <p>В задачах непрерывного сбора данных (ADC, аудио, потоки с датчиков) одного буфера недостаточно: пока DMA пишет в буфер, CPU не может его безопасно читать, и наоборот. <strong>Ping-Pong</strong> решает эту проблему: DMA попеременно заполняет <strong>буфер A</strong> и <strong>буфер B</strong>. Когда A заполнен, DMA переключается на B и генерирует прерывание — CPU обрабатывает A. Затем наоборот.</p>
+
+    <div class="diagram">
+        <div class="buf buf-a">Буфер A<br><span class="tag tag-green">Ping</span></div>
+        <div class="arrow">⇄</div>
+        <div class="dma-box">DMA<br>заполняет<br>по очереди</div>
+        <div class="arrow">⇄</div>
+        <div class="buf buf-b">Буфер B<br><span class="tag tag-purple">Pong</span></div>
+    </div>
+
+    <h3>4.1. Аппаратная двойная буферизация AT32F405</h3>
+
+    <p>В AT32F405 есть встроенный режим двойной буферизации. У канала есть два регистра адреса памяти: <code>CxMADDR</code> (буфер A) и <code>CxM1ADDR</code> (буфер B). При включённом режиме DMA автоматически переключается между ними.</p>
+
+    <pre><code>#define BUF_SIZE  64
+
+uint16_t adc_buf_a[BUF_SIZE];
+uint16_t adc_buf_b[BUF_SIZE];
+
+void dma_pingpong_config(void)
+{
+    dma_init_type dma_init_struct;
+
+    crm_periph_clock_enable(CRM_DMA1_PERIPH_CLOCK, TRUE);
+    nvic_irq_enable(DMA1_Channel1_IRQn, 0, 0);
+
+    dma_reset(DMA1_CHANNEL1);
+    dma_default_para_init(&amp;dma_init_struct);
+
+    dma_init_struct.buffer_size           = BUF_SIZE;
+    dma_init_struct.direction             = DMA_DIR_PERIPHERAL_TO_MEMORY;
+    dma_init_struct.memory_base_addr      = (uint32_t)adc_buf_a;   // Буфер A
+    dma_init_struct.memory_data_width     = DMA_MEMORY_DATA_WIDTH_HALFWORD;
+    dma_init_struct.memory_inc_enable     = TRUE;
+    dma_init_struct.peripheral_base_addr  = (uint32_t)&amp;(ADC1-&gt;odt);
+    dma_init_struct.peripheral_data_width = DMA_PERIPHERAL_DATA_WIDTH_HALFWORD;
+    dma_init_struct.peripheral_inc_enable = FALSE;
+    dma_init_struct.priority              = DMA_PRIORITY_HIGH;
+    dma_init_struct.loop_mode_enable      = TRUE;
+
+    dma_init(DMA1_CHANNEL1, &amp;dma_init_struct);
+
+    /* Включаем двойную буферизацию и задаём второй буфер (B) */
+    dma_double_buffer_mode_enable(DMA1_CHANNEL1, TRUE);
+    dma_memory_address1_set(DMA1_CHANNEL1, (uint32_t)adc_buf_b);
+
+    /* DMAMUX: привязываем запрос ADC1 к каналу */
+    dmamux_enable(DMA1, TRUE);
+    dmamux_init(DMA1MUX_CHANNEL1, DMAMUX_DMAREQ_ID_ADC1);
+
+    /* Прерывание по завершении передачи */
+    dma_interrupt_enable(DMA1_CHANNEL1, DMA_FDT_INT, TRUE);
+    dma_channel_enable(DMA1_CHANNEL1, TRUE);
+}</code></pre>
+
+    <h3>4.2. Как узнать, какой буфер сейчас заполнен?</h3>
+
+    <p>В прерывании проверяем, на какой адрес указывает DMA в данный момент. Если DMA сейчас пишет в A — значит, только что завершился B (и наоборот).</p>
+
+    <pre><code>void DMA1_Channel1_IRQHandler(void)
+{
+    if (dma_flag_get(DMA1_FDT1_FLAG) != RESET) {
+        dma_flag_clear(DMA1_FDT1_FLAG);
+
+        if (dma_memory_address_get(DMA1_CHANNEL1) == (uint32_t)adc_buf_a) {
+            /* DMA сейчас пишет в A ⇒ готов буфер B */
+            process_buffer(adc_buf_b);
+        } else {
+            /* DMA сейчас пишет в B ⇒ готов буфер A */
+            process_buffer(adc_buf_a);
+        }
+    }
+}</code></pre>
+
+    <div class="note">В момент прерывания DMA уже переключился на <em>другой</em> буфер и продолжает писать, поэтому CPU работает с только что заполненным буфером — конфликта нет.</div>
+
+    <!-- 5 -->
+    <h2 id="irq">5. Обработка прерываний и выбор буфера</h2>
+
+    <p>В режиме двойной буферизации полезно также отслеживать флаг переключения буфера (<code>HDT</code> — half transfer / buffer switch). Некоторые библиотеки предоставляют отдельный флаг <code>DMA_HDT_INT</code>. В зависимости от версии библиотеки имена могут отличаться — сверяйтесь с заголовочными файлами AT32F405.</p>
+
+    <ul>
+        <li><strong>FDT (Full Data Transfer)</strong> — завершена передача всего блока (одного буфера).</li>
+        <li><strong>HDT (Half Data Transfer)</strong> — половина блока (или переключение буфера в double-buffer режиме).</li>
+    </ul>
+
+    <p>Для Ping-Pong достаточно использовать <code>FDT</code> — он срабатывает при заполнении очередного буфера.</p>
+
+    <!-- 6 -->
+    <h2 id="manual">6. Альтернатива: ручное переключение буферов</h2>
+
+    <p>Если аппаратный double-buffer недоступен или не нужен, можно реализовать Ping-Pong вручную: в прерывании по завершении передачи менять адрес памяти и перезапускать канал.</p>
+
+    <pre><code>volatile uint8_t buf_index = 0;
+
+void DMA1_Channel1_IRQHandler(void)
+{
+    if (dma_flag_get(DMA1_FDT1_FLAG) != RESET) {
+        dma_flag_clear(DMA1_FDT1_FLAG);
+
+        if (buf_index == 0) {
+            process_buffer(adc_buf_a);
+            dma_memory_address_set(DMA1_CHANNEL1, (uint32_t)adc_buf_b);
+            buf_index = 1;
+        } else {
+            process_buffer(adc_buf_b);
+            dma_memory_address_set(DMA1_CHANNEL1, (uint32_t)adc_buf_a);
+            buf_index = 0;
+        }
+        dma_channel_enable(DMA1_CHANNEL1, TRUE); // перезапуск
+    }
+}</code></pre>
+
+    <p>Этот способ проще для понимания, но требует больше времени в прерывании и менее эффективен, чем аппаратный double-buffer.</p>
+
+    <!-- 7 -->
+    <h2 id="pitfalls">7. Типичные ошибки и советы</h2>
+
+    <table>
+        <thead>
+            <tr><th>Симптом</th><th>Причина</th><th>Решение</th></tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>DMA не реагирует на периферию</td>
+                <td>Не настроен DMAMUX</td>
+                <td>Вызвать <code>dmamux_enable()</code> и <code>dmamux_init()</code> с правильным ID запроса</td>
+            </tr>
+            <tr>
+                <td>Данные передались один раз и остановились</td>
+                <td>Не включён циклический режим</td>
+                <td><code>loop_mode_enable = TRUE</code></td>
+            </tr>
+            <tr>
+                <td>Данные «съезжают» / мусор</td>
+                <td>Инкремент адреса периферии включён</td>
+                <td><code>peripheral_inc_enable = FALSE</code></td>
+            </tr>
+            <tr>
+                <td>Прерывание не вызывается</td>
+                <td>Не разрешено в NVIC или в самом DMA</td>
+                <td>Проверить <code>dma_interrupt_enable</code> и <code>nvic_irq_enable</code></td>
+            </tr>
+            <tr>
+                <td>Буферы перезаписываются, данные теряются</td>
+                <td>Один буфер, CPU и DMA конкурируют</td>
+                <td>Использовать Ping-Pong (двойную буферизацию)</td>
+            </tr>
+            <tr>
+                <td>В double-buffer не переключается на второй буфер</td>
+                <td>Не включён режим или не задан второй адрес</td>
+                <td><code>dma_double_buffer_mode_enable()</code> + <code>dma_memory_address1_set()</code></td>
+            </tr>
+            <tr>
+                <td>QSPI DMA P2M работает некорректно</td>
+                <td>Ограничение QSPI: MSIZE = Word, размер кратен 4</td>
+                <td>Установить <code>DMA_MEMORY_DATA_WIDTH_WORD</code> и <code>buffer_size = 4*N</code></td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="warn">
+        <strong>Важно:</strong> имена функций и флагов в разных версиях Artery Firmware Library могут незначительно отличаться (например, <code>dma_memory_address1_set</code> vs <code>dma_memory_address_set</code>). Всегда сверяйтесь с заголовочным файлом <code>at32f402_405_dma.h</code> вашего SDK.
+    </div>
+
+    <div class="footer">
+        Руководство по DMA для AT32F405 · составлено на основе AT32F402/405 Reference Manual (Rev 2.02) и стандартной библиотеки Artery.
+    </div>
+
+</div>
+</body>
+</html>

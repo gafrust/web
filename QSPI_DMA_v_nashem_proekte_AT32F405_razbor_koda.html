@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QSPI + DMA в вашем проекте AT32F405 — разбор кода</title>
+    <style>
+        :root {
+            --bg: #f5f7fa;
+            --text: #1e293b;
+            --muted: #64748b;
+            --accent: #0f766e;
+            --accent-light: #ccfbf1;
+            --blue: #2563eb;
+            --blue-light: #dbeafe;
+            --orange: #ea580c;
+            --orange-light: #ffedd5;
+            --purple: #7c3aed;
+            --purple-light: #ede9fe;
+            --red: #dc2626;
+            --red-light: #fee2e2;
+            --code-bg: #1e293b;
+            --code-text: #e2e8f0;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.65;
+            margin: 0;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1150px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 40px;
+            border-radius: 14px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+        }
+        h1 {
+            font-size: 1.9em;
+            margin-top: 0;
+            color: #0f172a;
+            border-bottom: 3px solid var(--accent);
+            padding-bottom: 12px;
+        }
+        h2 {
+            font-size: 1.35em;
+            margin-top: 40px;
+            color: #0f172a;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        h2::before {
+            content: "";
+            display: inline-block;
+            width: 6px;
+            height: 24px;
+            background: var(--accent);
+            border-radius: 3px;
+        }
+        h3 { font-size: 1.12em; margin-top: 25px; color: #1e293b; }
+        p { margin: 12px 0; }
+        .intro {
+            background: var(--accent-light);
+            border-left: 4px solid var(--accent);
+            padding: 16px 20px;
+            border-radius: 6px;
+            margin-bottom: 30px;
+        }
+        .warn {
+            background: var(--orange-light);
+            border-left: 4px solid var(--orange);
+            padding: 14px 18px;
+            border-radius: 6px;
+            margin: 18px 0;
+        }
+        .note {
+            background: var(--blue-light);
+            border-left: 4px solid var(--blue);
+            padding: 14px 18px;
+            border-radius: 6px;
+            margin: 18px 0;
+        }
+        pre {
+            background: var(--code-bg);
+            color: var(--code-text);
+            padding: 16px 18px;
+            border-radius: 10px;
+            overflow-x: auto;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 0.85em;
+            line-height: 1.55;
+            margin: 14px 0;
+        }
+        code { font-family: 'Consolas', 'Monaco', monospace; }
+        :not(pre) > code {
+            background: #e2e8f0;
+            color: #be123c;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 18px 0;
+            font-size: 0.92em;
+        }
+        th { background: #2d3748; color: #fff; padding: 10px 12px; text-align: left; }
+        td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+        tr:nth-child(even) td { background: #f8fafc; }
+        .toc {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 18px 24px;
+            margin-bottom: 30px;
+        }
+        .toc ul { margin: 8px 0; padding-left: 20px; }
+        .toc li { margin: 4px 0; }
+        .toc a { color: var(--accent); text-decoration: none; }
+        .toc a:hover { text-decoration: underline; }
+        .diagram {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin: 25px 0;
+            flex-wrap: wrap;
+        }
+        .block {
+            padding: 12px 18px;
+            border-radius: 10px;
+            font-weight: 600;
+            font-size: 0.88em;
+            border: 2px solid;
+            text-align: center;
+        }
+        .b-green { background: var(--accent-light); border-color: var(--accent); color: #115e59; }
+        .b-blue  { background: var(--blue-light); border-color: var(--blue); color: #1e40af; }
+        .b-purple{ background: var(--purple-light); border-color: var(--purple); color: #5b21b6; }
+        .b-orange{ background: var(--orange-light); border-color: var(--orange); color: #9a3412; }
+        .arrow { font-size: 1.5em; color: var(--muted); }
+        .footer {
+            margin-top: 50px; padding-top: 20px; border-top: 1px solid #e2e8f0;
+            font-size: 0.85em; color: var(--muted); text-align: center;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <h1>QSPI + DMA в вашем проекте AT32F405</h1>
+
+    <div class="intro">
+        <p>Эта страница — разбор <strong>вашего реального кода</strong>: <code>main.c</code>, <code>wk_qspi.c</code>, <code>wk_dma.c</code>, <code>at32f402_405_wk_config.h</code>, <code>at32f402_405_int.c</code>, <code>at32f402_405_wk_config.c</code>.</p>
+        <p>Мы разберём, как настроен QSPI, как он связан с DMA1_Channel1, что делает команда <code>0xAA</code>, как формируется буфер <code>qspi_rx_buffer[4096]</code>, какие режимы и пороги FIFO выбраны, и что происходит в <code>main()</code>.</p>
+    </div>
+
+    <div class="toc">
+        <strong>Содержание:</strong>
+        <ul>
+            <li><a href="#overview">1. Общая картина: что делает проект</a></li>
+            <li><a href="#clock">2. Тактирование и системные часы</a></li>
+            <li><a href="#pins">3. Пины QSPI (wk_qspi1_init)</a></li>
+            <li><a href="#qspi-params">4. Параметры QSPI: делитель, SCK, FIFO, DMA</a></li>
+            <li><a href="#dma">5. DMA1_Channel1: настройка и связь с QSPI</a></li>
+            <li><a href="#buffer">6. Буфер qspi_rx_buffer и размер 4096</a></li>
+            <li><a href="#cmd">7. Команда 0xAA: поля qspi_cmd_type</a></li>
+            <li><a href="#flow">8. Последовательность работы в main()</a></li>
+            <li><a href="#irq">9. Прерывания DMA и QSPI</a></li>
+            <li><a href="#modes">10. Режимы QSPI, применимые к вашему коду</a></li>
+            <li><a href="#pitfalls">11. На что обратить внимание / возможные ошибки</a></li>
+        </ul>
+    </div>
+
+    <!-- 1 -->
+    <h2 id="overview">1. Общая картина: что делает проект</h2>
+
+    <p>Проект выполняет <strong>однократное чтение блока данных из внешнего устройства по QSPI</strong> с использованием DMA. Устройство (ПЛИС или внешняя память) получает команду <code>0xAA</code>, адрес <code>0x000000</code> (3 байта) в режиме <strong>4-4-4 (QPI)</strong>, после чего QSPI принимает поток данных и через DMA складывает его в массив <code>qspi_rx_buffer[]</code>.</p>
+
+    <div class="diagram">
+        <div class="block b-purple">QSPI1<br>команда 0xAA<br>режим 4-4-4</div>
+        <div class="arrow">→</div>
+        <div class="block b-orange">RXFIFO QSPI<br>128 байт</div>
+        <div class="arrow">→</div>
+        <div class="block b-blue">DMA1_Channel1<br>P2M, Word</div>
+        <div class="arrow">→</div>
+        <div class="block b-green">qspi_rx_buffer<br>4096 × uint32_t</div>
+    </div>
+
+    <p>Ключевые моменты:</p>
+    <ul>
+        <li>QSPI работает через <strong>командный порт</strong> (Command Slave Port), а не через XIP.</li>
+        <li>Данные принимаются в <strong>FIFO QSPI</strong>, а DMA по сигналу handshake перекладывает их в SRAM.</li>
+        <li>Размер буфера — <strong>4096 слов (16 КБ)</strong>, поэтому <code>data_counter = 4096 × 4 = 16384 байт</code>.</li>
+        <li>Ожидание завершения — по флагу <code>QSPI_CMDSTS_FLAG</code>; прерывание DMA <code>DMA1_FDT1_FLAG</code> также включено, но в <code>main()</code> не используется для ожидания.</li>
+    </ul>
+
+    <!-- 2 -->
+    <h2 id="clock">2. Тактирование и системные часы</h2>
+
+    <p>В <code>wk_system_clock_config()</code> система тактируется от <strong>HICK</strong> (внутренний 8 МГц) через PLL. В комментарии указано <code>sclk = 216 МГц</code>, но в реальном вызове <code>crm_pll_config(CRM_PLL_SOURCE_HICK, 54, 1, CRM_PLL_FP_4)</code> стоит <strong>54</strong> вместо 108 — значит, фактическая частота может быть <strong>108 МГц</strong> (нужно проверить в вашей конфигурации; комментарий может быть устаревшим).</p>
+
+    <table>
+        <thead>
+            <tr><th>Параметр</th><th>Значение в коде</th><th>Примечание</th></tr>
+        </thead>
+        <tbody>
+            <tr><td>Источник PLL</td><td>HICK (8 МГц)</td><td><code>CRM_PLL_SOURCE_HICK</code></td></tr>
+            <tr><td>PLL множитель</td><td>54</td><td>в комментарии — 108</td></tr>
+            <tr><td>AHB</td><td>div 1</td><td>—</td></tr>
+            <tr><td>APB2</td><td>div 1</td><td>до 216 МГц</td></tr>
+            <tr><td>APB1</td><td>div 2</td><td>до 120 МГц</td></tr>
+            <tr><td>Flash wait states</td><td>6</td><td><code>FLASH_WAIT_CYCLE_6</code></td></tr>
+            <tr><td>LDO</td><td>1.3 В</td><td><code>PWC_LDO_OUTPUT_1V3</code></td></tr>
+        </tbody>
+    </table>
+
+    <p>В <code>wk_periph_clock_config()</code> включены тактирования:</p>
+    <ul>
+        <li><code>CRM_GPIOA_PERIPH_CLOCK</code></li>
+        <li><code>CRM_GPIOB_PERIPH_CLOCK</code></li>
+        <li><code>CRM_DMA1_PERIPH_CLOCK</code></li>
+        <li><code>CRM_QSPI1_PERIPH_CLOCK</code></li>
+    </ul>
+
+    <!-- 3 -->
+    <h2 id="pins">3. Пины QSPI (wk_qspi1_init)</h2>
+
+    <p>В <code>wk_qspi1_init()</code> настроены 6 линий QSPI1 через alternate function:</p>
+
+    <table>
+        <thead>
+            <tr><th>Сигнал</th><th>Пин</th><th>AF (MUX)</th><th>Примечание</th></tr>
+        </thead>
+        <tbody>
+            <tr><td>SCK</td><td>PB1</td><td>GPIO_MUX_11</td><td>тактовая линия</td></tr>
+            <tr><td>CS</td><td>PA2</td><td>GPIO_MUX_11</td><td>выбор чипа</td></tr>
+            <tr><td>IO0</td><td>PB0</td><td>GPIO_MUX_11</td><td>данные / MOSI</td></tr>
+            <tr><td>IO1</td><td>PA7</td><td>GPIO_MUX_11</td><td>данные / MISO</td></tr>
+            <tr><td>IO2</td><td>PA6</td><td><strong>GPIO_MUX_13</strong></td><td>данные (quad)</td></tr>
+            <tr><td>IO3</td><td>PA1</td><td>GPIO_MUX_11</td><td>данные (quad)</td></tr>
+        </tbody>
+    </table>
+
+    <div class="note">
+        <strong>Обратите внимание:</strong> для <code>IO2</code> используется <code>GPIO_MUX_13</code>, а не 11. Это соответствует альтернативной функции QSPI1_IO2 на PA6 в AT32F405. Все пины настроены как <code>GPIO_MODE_MUX</code>, push-pull, без подтяжек, средняя сила привода (<code>GPIO_DRIVE_STRENGTH_MODERATE</code>).
+    </div>
+
+    <!-- 4 -->
+    <h2 id="qspi-params">4. Параметры QSPI: делитель, SCK, FIFO, DMA</h2>
+
+    <p>В <code>wk_qspi1_init()</code> после настройки пинов задаются параметры контроллера:</p>
+
+    <table>
+        <thead>
+            <tr><th>Вызов</th><th>Значение</th><th>Что это значит</th></tr>
+        </thead>
+        <tbody>
+            <tr><td><code>qspi_xip_enable(QSPI1, FALSE)</code></td><td>XIP выключен</td><td>Работа только через командный порт, как в <code>main()</code></td></tr>
+            <tr><td><code>qspi_clk_division_set(QSPI1, QSPI_CLK_DIV_8)</code></td><td>Делитель 8</td><td>SCK = частота AHB / 8 (например, ~13.5 МГц при 108 МГц AHB)</td></tr>
+            <tr><td><code>qspi_sck_mode_set(QSPI1, QSPI_SCK_MODE_0)</code></td><td>Mode 0</td><td>CPOL=0, CPHA=0</td></tr>
+            <tr><td><code>qspi_busy_config(QSPI1, QSPI_BUSY_OFFSET_0)</code></td><td>Смещение 0</td><td>Busy-фаза не добавляет тактов</td></tr>
+            <tr><td><code>qspi_dma_rx_threshold_set(QSPI1, QSPI_DMA_FIFO_THOD_WORD08)</code></td><td>8 слов</td><td>DMA-запрос RX при заполнении 8 слов (32 байта)</td></tr>
+            <tr><td><code>qspi_dma_tx_threshold_set(QSPI1, QSPI_DMA_FIFO_THOD_WORD08)</code></td><td>8 слов</td><td>Порог TX FIFO (для записи; в этом проекте не используется)</td></tr>
+            <tr><td><code>qspi_dma_enable(QSPI1, TRUE)</code></td><td>DMA включён</td><td>QSPI генерирует DMA handshake</td></tr>
+        </tbody>
+    </table>
+
+    <div class="note">
+        <strong>Порог RX 8 слов</strong> означает: DMA-запрос поднимается, когда в RxFIFO накопилось 32 байта. Это соответствует требованию руководства: минимальная единица для P2M — <strong>WORD (4 байта)</strong>, а размер DMA кратен 4.
+    </div>
+
+    <p><code>qspi_auto_ispc_enable(QSPI1)</code> закомментирован — автоматическое управление <code>CS</code> не включено, что может быть важно для вашего устройства (ПЛИС).</p>
+
+    <!-- 5 -->
+    <h2 id="dma">5. DMA1_Channel1: настройка и связь с QSPI</h2>
+
+    <p>В <code>wk_dma1_channel1_init()</code>:</p>
+
+    <pre><code>dma_init_struct.direction = DMA_DIR_PERIPHERAL_TO_MEMORY;   // QSPI → память
+dma_init_struct.memory_data_width = DMA_MEMORY_DATA_WIDTH_WORD;
+dma_init_struct.memory_inc_enable = TRUE;                   // адрес памяти растёт
+dma_init_struct.peripheral_data_width = DMA_PERIPHERAL_DATA_WIDTH_WORD;
+dma_init_struct.peripheral_inc_enable = FALSE;              // адрес QSPI-&gt;dt фиксирован
+dma_init_struct.priority = DMA_PRIORITY_LOW;
+dma_init_struct.loop_mode_enable = FALSE;                   // одноразовый перенос
+
+dmamux_enable(DMA1, TRUE);
+dmamux_init(DMA1MUX_CHANNEL1, DMAMUX_DMAREQ_ID_QSPI1);      // привязка запроса QSPI1
+
+dma_interrupt_enable(DMA1_CHANNEL1, DMA_FDT_INT, TRUE);     // прерывание по завершении
+dma_interrupt_enable(DMA1_CHANNEL1, DMA_DTERR_INT, TRUE);   // прерывание по ошибке</code></pre>
+
+    <p>В <code>main()</code> вызывается <code>wk_dma_channel_config()</code>, которая задаёт:</p>
+    <ul>
+        <li><code>dtcnt = DMA1_CHANNEL1_BUFFER_SIZE</code> = <strong>4096</strong> (количество слов);</li>
+        <li><code>paddr = &amp;QSPI1-&gt;dt</code> — порт данных QSPI;</li>
+        <li><code>maddr = (uint32_t)qspi_rx_buffer</code> — приёмный буфер в SRAM.</li>
+    </ul>
+
+    <p>Затем <code>dma_channel_enable(DMA1_CHANNEL1, TRUE)</code> — канал готов принимать запросы от QSPI.</p>
+
+    <div class="warn">
+        <strong>Важно:</strong> DMA настроен на <code>4096</code> слов (Word), что соответствует <code>16384</code> байтам. Это совпадает с <code>data_counter = DMA1_CHANNEL1_BUFFER_SIZE * 4</code> в команде QSPI. Если изменить размер буфера, нужно синхронно менять и <code>data_counter</code>.
+    </div>
+
+    <!-- 6 -->
+    <h2 id="buffer">6. Буфер qspi_rx_buffer и размер 4096</h2>
+
+    <p>В <code>at32f402_405_wk_config.h</code>:</p>
+
+    <pre><code>#define DMA1_CHANNEL1_BUFFER_SIZE   4096
+#define DMA1_CHANNEL1_MEMORY_BASE_ADDR   ((uint32_t)qspi_rx_buffer)
+extern uint32_t qspi_rx_buffer[DMA1_CHANNEL1_BUFFER_SIZE];</code></pre>
+
+    <p>В <code>main.c</code>:</p>
+
+    <pre><code>uint32_t qspi_rx_buffer[DMA1_CHANNEL1_BUFFER_SIZE];</code></pre>
+
+    <p>Это <strong>16 КБ в SRAM</strong> (4096 × 4 байта). Для AT32F405 с 96 КБ SRAM это допустимо. DMA пишет в буфер словами, поэтому выравнивание <code>uint32_t</code> корректное.</p>
+
+    <div class="note">
+        В комментарии к <code>BUFFER_SIZE</code> написано «<code>64 KB / 4 (Word)</code>» — это, вероятно, заготовка под другой объём; фактически используется 4096 слов = 16 КБ.
+    </div>
+
+    <!-- 7 -->
+    <h2 id="cmd">7. Команда 0xAA: поля qspi_cmd_type</h2>
+
+    <p>В <code>main()</code> заполняется структура <code>qspi_cmd_type</code> и вызывается <code>qspi_cmd_operation_kick(QSPI1, &amp;qspi_cmd_struct)</code>:</p>
+
+    <table>
+        <thead>
+            <tr><th>Поле</th><th>Значение</th><th>Смысл</th></tr>
+        </thead>
+        <tbody>
+            <tr><td><code>pe_mode_enable</code></td><td>FALSE</td><td>Performance Enhanced Mode выключен</td></tr>
+            <tr><td><code>pe_mode_operate_code</code></td><td>0</td><td>не используется</td></tr>
+            <tr><td><code>instruction_code</code></td><td>0xAA</td><td>код команды для внешнего устройства</td></tr>
+            <tr><td><code>instruction_length</code></td><td>QSPI_CMD_INSLEN_1_BYTE</td><td>1 байт команды</td></tr>
+            <tr><td><code>address_code</code></td><td>0x000000</td><td>3-байтный адрес</td></tr>
+            <tr><td><code>address_length</code></td><td>QSPI_CMD_ADRLEN_3_BYTE</td><td>3 байта адреса</td></tr>
+            <tr><td><code>data_counter</code></td><td>4096 × 4 = 16384</td><td>сколько байт принять</td></tr>
+            <tr><td><code>second_dummy_cycle_num</code></td><td>0</td><td>dummy-тактов нет</td></tr>
+            <tr><td><code>operation_mode</code></td><td>QSPI_OPERATE_MODE_444</td><td>QPI: команда/адрес/данные по 4 линиям</td></tr>
+            <tr><td><code>read_status_config</code></td><td>QSPI_RSTSC_HW_AUTO</td><td>аппаратное управление статусом</td></tr>
+            <tr><td><code>read_status_enable</code></td><td>FALSE</td><td>статус не читается</td></tr>
+            <tr><td><code>write_data_enable</code></td><td>FALSE</td><td>это чтение, а не запись</td></tr>
+        </tbody>
+    </table>
+
+    <div class="note">
+        <strong>Режим 4-4-4 (QPI)</strong> означает, что команда <code>0xAA</code>, адрес <code>0x000000</code> и данные передаются по четырём линиям IO0–IO3. Это соответствует режиму QPI, который мы разбирали ранее. Убедитесь, что ваше внешнее устройство (ПЛИС/Flash) действительно поддерживает QPI и ожидает команду именно в таком формате.
+    </div>
+
+    <!-- 8 -->
+    <h2 id="flow">8. Последовательность работы в main()</h2>
+
+    <ol>
+        <li><code>wk_system_clock_config()</code> — настройка тактирования.</li>
+        <li><code>wk_periph_clock_config()</code> — включение тактирования GPIO, DMA1, QSPI1.</li>
+        <li><code>wk_nvic_config()</code> — приоритеты прерываний и разрешение <code>DMA1_Channel1_IRQn</code>.</li>
+        <li><code>wk_timebase_init()</code> — SysTick для задержек.</li>
+        <li><code>wk_qspi1_init()</code> — пины и параметры QSPI.</li>
+        <li><code>wk_dma1_channel1_init()</code> — параметры DMA и DMAMUX.</li>
+        <li><code>wk_dma_channel_config(...)</code> — адреса и размер 4096.</li>
+        <li><code>dma_channel_enable(DMA1_CHANNEL1, TRUE)</code> — канал DMA активен.</li>
+        <li>Заполнение <code>qspi_cmd_struct</code> и вызов <code>qspi_cmd_operation_kick()</code> — запуск команды QSPI.</li>
+        <li>Ожидание: <code>while (qspi_flag_get(QSPI1, QSPI_CMDSTS_FLAG) == RESET) { }</code>.</li>
+        <li>Чтение первых/средних/последних слов буфера для проверки.</li>
+        <li><code>qspi_flag_clear(QSPI1, QSPI_CMDSTS_FLAG)</code>.</li>
+        <li><code>qspi_dma_enable(QSPI1, FALSE)</code> — отключение DMA-запросов QSPI.</li>
+        <li><code>__NOP()</code> — точка для breakpoint.</li>
+    </ol>
+
+    <div class="warn">
+        <strong>Ожидание по <code>QSPI_CMDSTS_FLAG</code>, а не по <code>DMA1_FDT1_FLAG</code>.</strong> Это допустимо: флаг QSPI выставляется по завершении команды (включая приём всех данных). Однако если DMA по какой-то причине не успеет забрать данные, возможна ситуация, когда команда завершилась, а часть данных ещё в FIFO. В вашем случае порог RX 8 слов и размер 4096 слов должны гарантировать, что DMA успевает. Для надёжности можно ждать оба флага.
+    </div>
+
+    <!-- 9 -->
+    <h2 id="irq">9. Прерывания DMA и QSPI</h2>
+
+    <p>В <code>at32f402_405_int.c</code> реализован <code>DMA1_Channel1_IRQHandler</code>:</p>
+
+    <pre><code>if(dma_interrupt_flag_get(DMA1_FDT1_FLAG) != RESET)
+{
+    dma_flag_clear(DMA1_FDT1_FLAG);
+}
+
+if(dma_interrupt_flag_get(DMA1_DTERR1_FLAG) != RESET)
+{
+    dma_flag_clear(DMA1_DTERR1_FLAG);
+}</code></pre>
+
+    <p>Прерывание <code>DMA1_Channel1_IRQn</code> разрешено в <code>wk_nvic_config()</code>. Однако в <code>main()</code> ожидание идёт по флагу QSPI, а не DMA. Это значит:</p>
+    <ul>
+        <li>Прерывание DMA сработает и очистит флаг <code>FDT1</code>, но <code>main()</code> его не использует для синхронизации.</li>
+        <li>Если вы хотите строить логику на завершении DMA (например, для Ping-Pong или повторного запуска), используйте <code>DMA1_FDT1_FLAG</code> или счётчик в обработчике.</li>
+    </ul>
+
+    <div class="note">
+        Прерывание QSPI (<code>QSPI1_IRQn</code>) в <code>wk_nvic_config()</code> не включено — ожидание идёт опросом флага <code>QSPI_CMDSTS_FLAG</code>.
+    </div>
+
+    <!-- 10 -->
+    <h2 id="modes">10. Режимы QSPI, применимые к вашему коду</h2>
+
+    <p>В вашем проекте выбран режим <strong>QPI (4-4-4)</strong> для команды <code>0xAA</code>. Это значит:</p>
+
+    <table>
+        <thead>
+            <tr><th>Фаза</th><th>Линии</th><th>Примечание</th></tr>
+        </thead>
+        <tbody>
+            <tr><td>Команда 0xAA</td><td>4 (IO0–IO3)</td><td>2 такта на байт</td></tr>
+            <tr><td>Адрес 0x000000</td><td>4</td><td>3 байта</td></tr>
+            <tr><td>Данные</td><td>4</td><td>по 2 байта за такт</td></tr>
+        </tbody>
+    </table>
+
+    <p>Если ваше внешнее устройство (ПЛИС) поддерживает только 1-1-1 или 1-4-4, нужно изменить <code>operation_mode</code> на соответствующий (<code>QSPI_OPERATE_MODE_111</code>, <code>QSPI_OPERATE_MODE_144</code> и т.д.) и, при необходимости, добавить dummy-такты.</p>
+
+    <!-- 11 -->
+    <h2 id="pitfalls">11. На что обратить внимание / возможные ошибки</h2>
+
+    <table>
+        <thead>
+            <tr><th>Ситуация</th><th>Что проверить</th></tr>
+        </thead>
+        <tbody>
+            <tr>
+                <td>Данные в <code>qspi_rx_buffer</code> все нули или мусор</td>
+                <td>Убедиться, что внешнее устройство реально отвечает на <code>0xAA</code> в QPI-режиме; проверить, что IO2 использует <code>GPIO_MUX_13</code>; проверить, что <code>CS</code> управляется корректно (авто-ISP может быть нужно включить).</td>
+            </tr>
+            <tr>
+                <td>Команда зависает в ожидании <code>QSPI_CMDSTS_FLAG</code></td>
+                <td>Проверить, что DMA включён до запуска команды; проверить пороги FIFO; проверить, что <code>data_counter</code> кратен 4 и равен <code>BUFFER_SIZE * 4</code>.</td>
+            </tr>
+            <tr>
+                <td>DMA переносит меньше данных</td>
+                <td>Проверить <code>dtcnt</code> после завершения; возможно, <code>DMA1_FDT1_FLAG</code> уже сработал, но <code>main()</code> ждёт QSPI. Можно добавить ожидание обоих флагов.</td>
+            </tr>
+            <tr>
+                <td>Частота SCK слишком высокая</td>
+                <td><code>QSPI_CLK_DIV_8</code> от AHB (108–216 МГц) даёт 13.5–27 МГц. Проверить допустимую частоту вашего внешнего устройства.</td>
+            </tr>
+            <tr>
+                <td>Нет dummy-тактов</td>
+                <td>Если устройство требует dummy, установить <code>second_dummy_cycle_num</code> по спецификации.</td>
+            </tr>
+            <tr>
+                <td>Порядок байт в словах</td>
+                <td>DMA принимает словами (Word). Если внешнее устройство отдаёт байты в другом порядке, потребуется перепаковка в памяти.</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <div class="warn">
+        <strong>Вернитесь к комментарию в <code>main.c</code>:</strong> в коде осталось много закомментированных блоков и русских комментариев транслитом. Перед релизом стоит привести код в порядок и убедиться, что активная ветка (<code>while (qspi_flag_get(...))</code>) действительно соответствует вашей аппаратной конфигурации.
+    </div>
+
+    <div class="footer">
+        Разбор кода QSPI + DMA для AT32F405 · основано на ваших файлах main.c, wk_qspi.c, wk_dma.c, at32f402_405_wk_config.c/h, at32f402_405_int.c.
+    </div>
+
+</div>
+</body>
+</html>

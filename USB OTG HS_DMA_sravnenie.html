@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>USB OTG HS + DMA — сравнение</title>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#161c24; --panel2:#1c2430; --border:#2a3441;
+    --text:#d8e0ea; --muted:#8a99ab; --accent:#4fc3f7; --accent2:#7ee787;
+    --warn:#ffb454; --err:#ff6b6b; --code:#0b0f14; --purple:#c792ea;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+       line-height:1.55;font-size:15px}
+  .wrap{max-width:1280px;margin:0 auto;padding:28px 20px 80px}
+  h1{font-size:26px;margin:0 0 6px;color:#fff;letter-spacing:.2px}
+  .sub{color:var(--muted);margin-bottom:26px;font-size:14px}
+  h2{font-size:20px;margin:34px 0 12px;padding-bottom:6px;
+     border-bottom:1px solid var(--border);color:#fff}
+  h3{font-size:16px;margin:22px 0 8px;color:var(--accent)}
+  p{margin:8px 0}
+  code{background:var(--code);padding:1px 5px;border-radius:4px;
+       font-size:13px;color:#e6edf3;border:1px solid var(--border);
+       font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:980px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--border);
+        border-radius:12px;padding:16px 18px}
+  .card h3{margin-top:0}
+  .tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;
+       border:1px solid var(--border);color:var(--muted);margin-right:6px;
+       vertical-align:middle;white-space:nowrap}
+  .tag.ok{color:var(--accent2);border-color:#2e5d3a;background:#12251a}
+  .tag.warn{color:var(--warn);border-color:#5a4520;background:#241d10}
+  .tag.err{color:var(--err);border-color:#5a2626;background:#241414}
+  .tag.info{color:var(--accent);border-color:#1f4a5c;background:#0f2028}
+  .tag.purple{color:var(--purple);border-color:#4a3a5c;background:#1a1426}
+  ul{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  .note{border-left:3px solid var(--warn);background:#1d1a10;
+        padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+  .note.ok{border-color:var(--accent2);background:#101d14}
+  .note.err{border-color:var(--err);background:#1d1212}
+  .flow{margin:18px 0;overflow-x:auto}
+  svg{display:block;background:#0b0f14;border:1px solid var(--border);
+      border-radius:12px;min-width:1180px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:13px;color:var(--muted)}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .sw{width:14px;height:14px;border-radius:3px;display:inline-block}
+  table{width:100%;border-collapse:collapse;font-size:14px;margin-top:10px}
+  th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--border)}
+  th{color:var(--muted);font-weight:600}
+  .toc{background:var(--panel2);border:1px solid var(--border);
+       border-radius:10px;padding:14px 18px;margin:18px 0}
+  .toc a{color:var(--accent);text-decoration:none}
+  .toc a:hover{text-decoration:underline}
+  .toc ol{margin:6px 0 0;padding-left:20px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>USB OTG HS + DMA — сравнение двух архитектур</h1>
+<div class="sub">Сейчас: DMA1 (QSPI→SRAM) + CPU-копирование (SRAM→USB FIFO) · С внутренним DMA OTGHS: DMA1 + DMA OTGHS, CPU только управляет</div>
+
+<div class="toc">
+  <b>Содержание</b>
+  <ol>
+    <li><a href="#now">Как сейчас (без внутреннего DMA OTGHS)</a></li>
+    <li><a href="#dma">Как будет с внутренним DMA OTGHS</a></li>
+    <li><a href="#diff">Сравнительная таблица</a></li>
+    <li><a href="#howto">Что нужно, чтобы включить внутренний DMA OTGHS</a></li>
+  </ol>
+</div>
+
+<h2 id="now">1. Как сейчас (без внутреннего DMA OTGHS)</h2>
+<p>Данные идут по цепочке: <b>ПЛИС → QSPI1 → DMA1 Ch1 → SRAM (ping-pong) → CPU (usbd_ept_send) → FIFO OTGHS → USB-шина → ПК</b>. DMA1 работает только на участке QSPI→SRAM. Участок SRAM→FIFO обслуживается <b>программно</b> — USB-стек копирует байты из буфера в FIFO.</p>
+
+<div class="flow">
+<svg viewBox="0 0 1240 420" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Roboto, Arial" font-size="12">
+  <defs>
+    <marker id="arr" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#8a99ab"/>
+    </marker>
+    <marker id="arrB" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#4fc3f7"/>
+    </marker>
+    <marker id="arrG" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#7ee787"/>
+    </marker>
+    <marker id="arrO" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#ffb454"/>
+    </marker>
+  </defs>
+
+  <!-- Фон-подписи зон -->
+  <text x="20" y="24" fill="#8a99ab" font-size="11" font-weight="600">АППАРАТНАЯ ЧАСТЬ</text>
+  <text x="660" y="24" fill="#8a99ab" font-size="11" font-weight="600">ПРОГРАММНАЯ ЧАСТЬ (CPU)</text>
+
+  <!-- ПЛИС -->
+  <rect x="20" y="60" width="130" height="80" rx="8" fill="#161c24" stroke="#2a3441"/>
+  <text x="85" y="90" text-anchor="middle" fill="#e6edf3">ПЛИС / FPGA</text>
+  <text x="85" y="108" text-anchor="middle" fill="#8a99ab" font-size="11">команда 0xAA</text>
+  <text x="85" y="124" text-anchor="middle" fill="#8a99ab" font-size="10">поток данных</text>
+
+  <!-- QSPI1 -->
+  <rect x="190" y="60" width="150" height="80" rx="8" fill="#0f2028" stroke="#4fc3f7" stroke-width="1.5"/>
+  <text x="265" y="86" text-anchor="middle" fill="#4fc3f7" font-weight="700">QSPI1</text>
+  <text x="265" y="104" text-anchor="middle" fill="#e6edf3" font-size="11">wk_qspi.c</text>
+  <text x="265" y="120" text-anchor="middle" fill="#8a99ab" font-size="10">444, DIV_8, DMA on</text>
+
+  <!-- DMA1 -->
+  <rect x="380" y="60" width="150" height="80" rx="8" fill="#0f2028" stroke="#4fc3f7" stroke-width="1.5"/>
+  <text x="455" y="86" text-anchor="middle" fill="#4fc3f7" font-weight="700">DMA1 Channel1</text>
+  <text x="455" y="104" text-anchor="middle" fill="#e6edf3" font-size="11">wk_dma.c</text>
+  <text x="455" y="120" text-anchor="middle" fill="#8a99ab" font-size="10">P→M, WORD, 4096</text>
+
+  <!-- SRAM A/B -->
+  <rect x="570" y="40" width="170" height="56" rx="8" fill="#101d14" stroke="#7ee787" stroke-width="1.5"/>
+  <text x="655" y="62" text-anchor="middle" fill="#7ee787" font-weight="700">qspi_rx_buffer_a</text>
+  <text x="655" y="80" text-anchor="middle" fill="#8a99ab" font-size="10">4096 word = 16 КБ</text>
+
+  <rect x="570" y="106" width="170" height="56" rx="8" fill="#101d14" stroke="#7ee787" stroke-width="1.5"/>
+  <text x="655" y="128" text-anchor="middle" fill="#7ee787" font-weight="700">qspi_rx_buffer_b</text>
+  <text x="655" y="146" text-anchor="middle" fill="#8a99ab" font-size="10">4096 word = 16 КБ</text>
+
+  <!-- CPU / USB stack -->
+  <rect x="780" y="60" width="180" height="80" rx="8" fill="#1a1426" stroke="#c792ea" stroke-width="1.5"/>
+  <text x="870" y="86" text-anchor="middle" fill="#c792ea" font-weight="700">CPU + USB stack</text>
+  <text x="870" y="104" text-anchor="middle" fill="#e6edf3" font-size="11">cdc_class.c</text>
+  <text x="870" y="120" text-anchor="middle" fill="#8a99ab" font-size="10">usbd_ept_send()</text>
+  <text x="870" y="134" text-anchor="middle" fill="#8a99ab" font-size="10">копирует SRAM → FIFO</text>
+
+  <!-- FIFO OTGHS -->
+  <rect x="1000" y="60" width="150" height="80" rx="8" fill="#0f2028" stroke="#4fc3f7" stroke-width="1.5"/>
+  <text x="1075" y="86" text-anchor="middle" fill="#4fc3f7" font-weight="700">FIFO OTGHS</text>
+  <text x="1075" y="104" text-anchor="middle" fill="#e6edf3" font-size="11">EP1 IN (0x81)</text>
+  <text x="1075" y="120" text-anchor="middle" fill="#8a99ab" font-size="10">maxpacket 512</text>
+
+  <!-- USB host -->
+  <rect x="1000" y="180" width="150" height="70" rx="8" fill="#161c24" stroke="#2a3441"/>
+  <text x="1075" y="208" text-anchor="middle" fill="#e6edf3">ПК / хост</text>
+  <text x="1075" y="226" text-anchor="middle" fill="#8a99ab" font-size="11">VCP (COM)</text>
+
+  <!-- Стрелки потока -->
+  <line x1="150" y1="100" x2="188" y2="100" stroke="#4fc3f7" stroke-width="2" marker-end="url(#arrB)"/>
+  <line x1="340" y1="100" x2="378" y2="100" stroke="#4fc3f7" stroke-width="2" marker-end="url(#arrB)"/>
+  <line x1="530" y1="90" x2="568" y2="68" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG)"/>
+  <line x1="530" y1="110" x2="568" y2="134" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG)"/>
+  <line x1="740" y1="68" x2="778" y2="90" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG)"/>
+  <line x1="740" y1="134" x2="778" y2="110" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG)"/>
+  <line x1="960" y1="100" x2="998" y2="100" stroke="#c792ea" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="1075" y1="140" x2="1075" y2="178" stroke="#4fc3f7" stroke-width="2" marker-end="url(#arrB)"/>
+
+  <!-- Подписи под стрелками -->
+  <text x="170" y="92" text-anchor="middle" fill="#8a99ab" font-size="10">данные</text>
+  <text x="360" y="92" text-anchor="middle" fill="#8a99ab" font-size="10">DMA</text>
+  <text x="550" y="60" text-anchor="middle" fill="#8a99ab" font-size="10">запись</text>
+  <text x="760" y="60" text-anchor="middle" fill="#8a99ab" font-size="10">чтение</text>
+  <text x="980" y="92" text-anchor="middle" fill="#8a99ab" font-size="10">CPU copy</text>
+  <text x="1090" y="160" text-anchor="middle" fill="#8a99ab" font-size="10">bulk IN</text>
+
+  <!-- Нижний блок: прерывания и управление -->
+  <text x="20" y="290" fill="#8a99ab" font-size="11" font-weight="600">УПРАВЛЕНИЕ</text>
+
+  <rect x="190" y="310" width="260" height="80" rx="8" fill="#1d1a10" stroke="#ffb454" stroke-width="1.5"/>
+  <text x="320" y="334" text-anchor="middle" fill="#ffb454" font-weight="700">DMA1_Channel1_IRQHandler</text>
+  <text x="320" y="352" text-anchor="middle" fill="#e6edf3" font-size="11">at32f402_405_int.c</text>
+  <text x="320" y="370" text-anchor="middle" fill="#8a99ab" font-size="10">переключить буфер + kick QSPI</text>
+
+  <rect x="500" y="310" width="260" height="80" rx="8" fill="#1a1426" stroke="#c792ea" stroke-width="1.5"/>
+  <text x="630" y="334" text-anchor="middle" fill="#c792ea" font-weight="700">main loop</text>
+  <text x="630" y="352" text-anchor="middle" fill="#e6edf3" font-size="11">main.c</text>
+  <text x="630" y="370" text-anchor="middle" fill="#8a99ab" font-size="10">buf_a_ready / buf_b_ready → usb_vcp_send_data()</text>
+
+  <rect x="810" y="310" width="260" height="80" rx="8" fill="#1d1a10" stroke="#ffb454" stroke-width="1.5"/>
+  <text x="940" y="334" text-anchor="middle" fill="#ffb454" font-weight="700">OTGHS_IRQHandler</text>
+  <text x="940" y="352" text-anchor="middle" fill="#e6edf3" font-size="11">usb_app.c</text>
+  <text x="940" y="370" text-anchor="middle" fill="#8a99ab" font-size="10">usbd_irq_handler → class_in_handler</text>
+
+  <line x1="450" y1="350" x2="498" y2="350" stroke="#ffb454" stroke-width="1.5" marker-end="url(#arrO)"/>
+  <line x1="760" y1="350" x2="808" y2="350" stroke="#ffb454" stroke-width="1.5" marker-end="url(#arrO)"/>
+
+</svg>
+</div>
+
+<div class="legend">
+  <span><i class="sw" style="background:#4fc3f7"></i>аппаратные модули MCU</span>
+  <span><i class="sw" style="background:#7ee787"></i>буферы в SRAM</span>
+  <span><i class="sw" style="background:#c792ea"></i>CPU / USB-стек</span>
+  <span><i class="sw" style="background:#ffb454"></i>прерывания</span>
+  <span><i class="sw" style="background:#2a3441"></i>внешние устройства</span>
+</div>
+
+<div class="note">
+  <b>Что происходит:</b> DMA1 перекладывает данные из QSPI в один из двух буферов (ping-pong). Когда буфер заполнен, срабатывает <code>DMA1_Channel1_IRQHandler</code>, переключает DMA на другой буфер и запускает новую QSPI-команду. <code>main loop</code> видит <code>buf_a_ready</code> / <code>buf_b_ready</code> и вызывает <code>usb_vcp_send_data()</code>. Внутри USB-стека <b>CPU копирует</b> данные из SRAM в FIFO OTGHS. Затем контроллер OTGHS отправляет пакеты по USB.
+</div>
+
+<div class="note ok">
+  <b>Скорость:</b> ~12.9 МБ/с (107.95 Мбит/с) — это предел bulk IN на HS при данном стеке. CPU успевает копировать SRAM→FIFO, поэтому внутренний DMA OTGHS не обязателен.
+</div>
+
+<h2 id="dma">2. Как будет с внутренним DMA OTGHS</h2>
+<p>Добавляется второй DMA-канал — <b>внутренний DMA контроллера OTGHS</b>. Теперь <b>CPU не копирует</b> данные: он только настраивает <code>DIEPDMA1</code> (адрес буфера в SRAM) и запускает передачу. Контроллер OTGHS сам читает SRAM и кладёт в FIFO, а затем отправляет по USB.</p>
+
+<div class="flow">
+<svg viewBox="0 0 1240 420" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Roboto, Arial" font-size="12">
+  <defs>
+    <marker id="arr2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#8a99ab"/>
+    </marker>
+    <marker id="arrB2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#4fc3f7"/>
+    </marker>
+    <marker id="arrG2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#7ee787"/>
+    </marker>
+    <marker id="arrO2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#ffb454"/>
+    </marker>
+    <marker id="arrP2" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#c792ea"/>
+    </marker>
+  </defs>
+
+  <text x="20" y="24" fill="#8a99ab" font-size="11" font-weight="600">АППАРАТНАЯ ЧАСТЬ</text>
+  <text x="660" y="24" fill="#8a99ab" font-size="11" font-weight="600">ПРОГРАММНАЯ ЧАСТЬ (CPU)</text>
+
+  <!-- ПЛИС -->
+  <rect x="20" y="60" width="130" height="80" rx="8" fill="#161c24" stroke="#2a3441"/>
+  <text x="85" y="90" text-anchor="middle" fill="#e6edf3">ПЛИС / FPGA</text>
+  <text x="85" y="108" text-anchor="middle" fill="#8a99ab" font-size="11">команда 0xAA</text>
+  <text x="85" y="124" text-anchor="middle" fill="#8a99ab" font-size="10">поток данных</text>
+
+  <!-- QSPI1 -->
+  <rect x="190" y="60" width="150" height="80" rx="8" fill="#0f2028" stroke="#4fc3f7" stroke-width="1.5"/>
+  <text x="265" y="86" text-anchor="middle" fill="#4fc3f7" font-weight="700">QSPI1</text>
+  <text x="265" y="104" text-anchor="middle" fill="#e6edf3" font-size="11">wk_qspi.c</text>
+  <text x="265" y="120" text-anchor="middle" fill="#8a99ab" font-size="10">444, DIV_8, DMA on</text>
+
+  <!-- DMA1 -->
+  <rect x="380" y="60" width="150" height="80" rx="8" fill="#0f2028" stroke="#4fc3f7" stroke-width="1.5"/>
+  <text x="455" y="86" text-anchor="middle" fill="#4fc3f7" font-weight="700">DMA1 Channel1</text>
+  <text x="455" y="104" text-anchor="middle" fill="#e6edf3" font-size="11">wk_dma.c</text>
+  <text x="455" y="120" text-anchor="middle" fill="#8a99ab" font-size="10">P→M, WORD, 4096</text>
+
+  <!-- SRAM A/B -->
+  <rect x="570" y="40" width="170" height="56" rx="8" fill="#101d14" stroke="#7ee787" stroke-width="1.5"/>
+  <text x="655" y="62" text-anchor="middle" fill="#7ee787" font-weight="700">qspi_rx_buffer_a</text>
+  <text x="655" y="80" text-anchor="middle" fill="#8a99ab" font-size="10">4096 word = 16 КБ</text>
+
+  <rect x="570" y="106" width="170" height="56" rx="8" fill="#101d14" stroke="#7ee787" stroke-width="1.5"/>
+  <text x="655" y="128" text-anchor="middle" fill="#7ee787" font-weight="700">qspi_rx_buffer_b</text>
+  <text x="655" y="146" text-anchor="middle" fill="#8a99ab" font-size="10">4096 word = 16 КБ</text>
+
+  <!-- Внутренний DMA OTGHS -->
+  <rect x="780" y="60" width="180" height="80" rx="8" fill="#0f2028" stroke="#4fc3f7" stroke-width="1.5" stroke-dasharray="5 3"/>
+  <text x="870" y="82" text-anchor="middle" fill="#4fc3f7" font-weight="700">DMA OTGHS</text>
+  <text x="870" y="98" text-anchor="middle" fill="#e6edf3" font-size="11">(внутренний)</text>
+  <text x="870" y="114" text-anchor="middle" fill="#8a99ab" font-size="10">DIEPDMA1 + DMAEN</text>
+  <text x="870" y="130" text-anchor="middle" fill="#8a99ab" font-size="10">SRAM → FIFO</text>
+
+  <!-- FIFO OTGHS -->
+  <rect x="1000" y="60" width="150" height="80" rx="8" fill="#0f2028" stroke="#4fc3f7" stroke-width="1.5"/>
+  <text x="1075" y="86" text-anchor="middle" fill="#4fc3f7" font-weight="700">FIFO OTGHS</text>
+  <text x="1075" y="104" text-anchor="middle" fill="#e6edf3" font-size="11">EP1 IN (0x81)</text>
+  <text x="1075" y="120" text-anchor="middle" fill="#8a99ab" font-size="10">maxpacket 512</text>
+
+  <!-- USB host -->
+  <rect x="1000" y="180" width="150" height="70" rx="8" fill="#161c24" stroke="#2a3441"/>
+  <text x="1075" y="208" text-anchor="middle" fill="#e6edf3">ПК / хост</text>
+  <text x="1075" y="226" text-anchor="middle" fill="#8a99ab" font-size="11">VCP (COM)</text>
+
+  <!-- CPU (только управление) -->
+  <rect x="780" y="190" width="180" height="70" rx="8" fill="#1a1426" stroke="#c792ea" stroke-width="1.5"/>
+  <text x="870" y="216" text-anchor="middle" fill="#c792ea" font-weight="700">CPU + USB stack</text>
+  <text x="870" y="234" text-anchor="middle" fill="#8a99ab" font-size="10">только настройка DIEPDMA1</text>
+  <text x="870" y="248" text-anchor="middle" fill="#8a99ab" font-size="10">без копирования</text>
+
+  <!-- Стрелки потока -->
+  <line x1="150" y1="100" x2="188" y2="100" stroke="#4fc3f7" stroke-width="2" marker-end="url(#arrB2)"/>
+  <line x1="340" y1="100" x2="378" y2="100" stroke="#4fc3f7" stroke-width="2" marker-end="url(#arrB2)"/>
+  <line x1="530" y1="90" x2="568" y2="68" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG2)"/>
+  <line x1="530" y1="110" x2="568" y2="134" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG2)"/>
+  <line x1="740" y1="68" x2="778" y2="86" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG2)"/>
+  <line x1="740" y1="134" x2="778" y2="116" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG2)"/>
+  <line x1="960" y1="100" x2="998" y2="100" stroke="#4fc3f7" stroke-width="2" marker-end="url(#arrB2)"/>
+  <line x1="1075" y1="140" x2="1075" y2="178" stroke="#4fc3f7" stroke-width="2" marker-end="url(#arrB2)"/>
+
+  <!-- Управляющая стрелка CPU → DMA OTGHS -->
+  <line x1="870" y1="190" x2="870" y2="142" stroke="#c792ea" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrP2)"/>
+  <text x="885" y="170" fill="#c792ea" font-size="10">настройка</text>
+
+  <!-- Подписи -->
+  <text x="170" y="92" text-anchor="middle" fill="#8a99ab" font-size="10">данные</text>
+  <text x="360" y="92" text-anchor="middle" fill="#8a99ab" font-size="10">DMA</text>
+  <text x="550" y="60" text-anchor="middle" fill="#8a99ab" font-size="10">запись</text>
+  <text x="760" y="60" text-anchor="middle" fill="#8a99ab" font-size="10">чтение</text>
+  <text x="980" y="92" text-anchor="middle" fill="#8a99ab" font-size="10">DMA</text>
+  <text x="1090" y="160" text-anchor="middle" fill="#8a99ab" font-size="10">bulk IN</text>
+
+  <!-- Нижний блок -->
+  <text x="20" y="290" fill="#8a99ab" font-size="11" font-weight="600">УПРАВЛЕНИЕ</text>
+
+  <rect x="190" y="310" width="260" height="80" rx="8" fill="#1d1a10" stroke="#ffb454" stroke-width="1.5"/>
+  <text x="320" y="334" text-anchor="middle" fill="#ffb454" font-weight="700">DMA1_Channel1_IRQHandler</text>
+  <text x="320" y="352" text-anchor="middle" fill="#e6edf3" font-size="11">at32f402_405_int.c</text>
+  <text x="320" y="370" text-anchor="middle" fill="#8a99ab" font-size="10">переключить буфер + kick QSPI</text>
+
+  <rect x="500" y="310" width="260" height="80" rx="8" fill="#1a1426" stroke="#c792ea" stroke-width="1.5"/>
+  <text x="630" y="334" text-anchor="middle" fill="#c792ea" font-weight="700">main loop</text>
+  <text x="630" y="352" text-anchor="middle" fill="#e6edf3" font-size="11">main.c</text>
+  <text x="630" y="370" text-anchor="middle" fill="#8a99ab" font-size="10">buf_*_ready → usb_vcp_send_data()</text>
+
+  <rect x="810" y="310" width="260" height="80" rx="8" fill="#1d1a10" stroke="#ffb454" stroke-width="1.5"/>
+  <text x="940" y="334" text-anchor="middle" fill="#ffb454" font-weight="700">OTGHS_IRQHandler</text>
+  <text x="940" y="352" text-anchor="middle" fill="#e6edf3" font-size="11">usb_app.c</text>
+  <text x="940" y="370" text-anchor="middle" fill="#8a99ab" font-size="10">usbd_irq_handler → class_in_handler</text>
+
+  <line x1="450" y1="350" x2="498" y2="350" stroke="#ffb454" stroke-width="1.5" marker-end="url(#arrO2)"/>
+  <line x1="760" y1="350" x2="808" y2="350" stroke="#ffb454" stroke-width="1.5" marker-end="url(#arrO2)"/>
+
+</svg>
+</div>
+
+<div class="legend">
+  <span><i class="sw" style="background:#4fc3f7"></i>аппаратные модули MCU (включая DMA OTGHS)</span>
+  <span><i class="sw" style="background:#7ee787"></i>буферы в SRAM</span>
+  <span><i class="sw" style="background:#c792ea"></i>CPU / USB-стек (только управление)</span>
+  <span><i class="sw" style="background:#ffb454"></i>прерывания</span>
+  <span><i class="sw" style="background:#2a3441"></i>внешние устройства</span>
+</div>
+
+<div class="note ok">
+  <b>Что изменилось:</b> CPU больше не копирует данные из SRAM в FIFO. Он только настраивает <code>DIEPDMA1</code> (адрес буфера) и запускает передачу. Внутренний DMA OTGHS сам читает SRAM и кладёт в FIFO. Это освобождает CPU для других задач (например, обработки данных в <code>process_buffer</code>).
+</div>
+
+<h2 id="diff">3. Сравнительная таблица</h2>
+<div class="card">
+<table>
+<thead>
+<tr><th>Параметр</th><th>Как сейчас (без DMA OTGHS)</th><th>С внутренним DMA OTGHS</th></tr>
+</thead>
+<tbody>
+<tr><td>Участок QSPI→SRAM</td><td>DMA1 Channel1</td><td>DMA1 Channel1</td></tr>
+<tr><td>Участок SRAM→FIFO</td><td><b>CPU</b> (usbd_ept_send копирует)</td><td><b>DMA OTGHS</b> (DIEPDMA1 + DMAEN)</td></tr>
+<tr><td>Загрузка CPU</td><td>Высокая (копирование 16 КБ на буфер)</td><td>Низкая (только настройка)</td></tr>
+<tr><td>Скорость</td><td>~12.9 МБ/с (предел bulk IN HS)</td><td>~12.9 МБ/с (тот же предел)</td></tr>
+<tr><td>Свободное время CPU</td><td>Мало (копирование занимает время)</td><td>Много (можно обрабатывать данные)</td></tr>
+<tr><td>Сложность</td><td>Просто (работает)</td><td>Сложнее (регистры DIEPDMAx, DMAEN)</td></tr>
+<tr><td>Поддержка в стеке Artery</td><td>Да (стандартный CDC)</td><td>Требует доработки стека</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="howto">4. Что нужно, чтобы включить внутренний DMA OTGHS</h2>
+<div class="card">
+<ul>
+  <li><b>Разрешить DMA в OTGHS:</b> бит <code>DMAEN</code> в регистре <code>GUSBCFG</code> (в вашем <code>usb_conf.h</code> уже есть <code>#define OTG_USE_DMA</code>, но этого недостаточно — нужно, чтобы стек выставил бит).</li>
+  <li><b>Настроить <code>DIEPDMA1</code></b> — адрес буфера в SRAM для IN-эндпоинта 1 (BULK IN). Обычно это <code>qspi_rx_buffer_a</code> или <code>_b</code>.</li>
+  <li><b>Настроить <code>DIEPCTL1</code></b> — размер передачи, <code>DMA</code> бит, <code>EPENA</code>.</li>
+  <li><b>Дождаться <code>DIEPINT1.XFERC</code></b> — завершение передачи, затем переключить буфер.</li>
+  <li><b>Проверить, что USB-стек Artery поддерживает DMA</b> — в стандартном CDC-примере это обычно не задействовано, потребуется доработка <code>usbd_ept_send</code> или замена на прямую работу с регистрами.</li>
+</ul>
+<div class="note">
+  <b>Важно:</b> для текущей задачи (стабильный поток 12.9 МБ/с) внутренний DMA OTGHS <b>не обязателен</b> — CPU успевает копировать. Он даст выигрыш, только если вы хотите освободить CPU для обработки данных (например, <code>process_buffer</code>) или если появятся задачи с более высокой нагрузкой.
+</div>
+</div>
+
+</div>
+</body>
+</html>

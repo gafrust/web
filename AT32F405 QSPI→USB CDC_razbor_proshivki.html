@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AT32F405 QSPI→USB CDC — разбор прошивки</title>
+<style>
+  :root{
+    --bg:#0f1419; --panel:#161c24; --panel2:#1c2430; --border:#2a3441;
+    --text:#d8e0ea; --muted:#8a99ab; --accent:#4fc3f7; --accent2:#7ee787;
+    --warn:#ffb454; --err:#ff6b6b; --code:#0b0f14;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+       line-height:1.55;font-size:15px}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 80px}
+  h1{font-size:26px;margin:0 0 6px;color:#fff;letter-spacing:.2px}
+  .sub{color:var(--muted);margin-bottom:26px;font-size:14px}
+  h2{font-size:20px;margin:34px 0 12px;padding-bottom:6px;
+     border-bottom:1px solid var(--border);color:#fff}
+  h3{font-size:16px;margin:22px 0 8px;color:var(--accent)}
+  p{margin:8px 0}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  code{background:var(--code);padding:1px 5px;border-radius:4px;
+       font-size:13px;color:#e6edf3;border:1px solid var(--border)}
+  pre{background:var(--code);border:1px solid var(--border);border-radius:8px;
+      padding:12px 14px;overflow:auto;font-size:13px;color:#e6edf3;margin:10px 0}
+  pre code{background:none;border:none;padding:0}
+  .panel{background:var(--panel);border:1px solid var(--border);
+         border-radius:10px;padding:16px 18px;margin:14px 0}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  .tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;
+       border:1px solid var(--border);color:var(--muted);margin-right:6px;
+       vertical-align:middle;white-space:nowrap}
+  .tag.ok{color:var(--accent2);border-color:#2e5d3a;background:#12251a}
+  .tag.warn{color:var(--warn);border-color:#5a4520;background:#241d10}
+  .tag.err{color:var(--err);border-color:#5a2626;background:#241414}
+  .tag.info{color:var(--accent);border-color:#1f4a5c;background:#0f2028}
+  ul{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  .note{border-left:3px solid var(--warn);background:#1d1a10;
+        padding:10px 14px;border-radius:0 8px 8px 0;margin:12px 0}
+  .note.err{border-color:var(--err);background:#1d1212}
+  .note.ok{border-color:var(--accent2);background:#101d14}
+  .kv{display:grid;grid-template-columns:180px 1fr;gap:6px 14px;font-size:14px}
+  .kv div:nth-child(odd){color:var(--muted)}
+  .flow{margin:18px 0;overflow-x:auto}
+  svg{display:block;background:#0b0f14;border:1px solid var(--border);
+      border-radius:10px;min-width:900px}
+  .legend{display:flex;flex-wrap:wrap;gap:14px;margin-top:10px;font-size:13px;color:var(--muted)}
+  .legend span{display:flex;align-items:center;gap:6px}
+  .sw{width:14px;height:14px;border-radius:3px;display:inline-block}
+  .toc{background:var(--panel2);border:1px solid var(--border);
+       border-radius:10px;padding:14px 18px;margin:18px 0}
+  .toc a{color:var(--accent);text-decoration:none}
+  .toc a:hover{text-decoration:underline}
+  .toc ol{margin:6px 0 0;padding-left:20px}
+  .step{background:var(--panel);border:1px solid var(--border);
+        border-radius:10px;padding:14px 18px;margin:14px 0}
+  .step h3{margin-top:0}
+  .num{display:inline-flex;width:26px;height:26px;border-radius:50%;
+       background:var(--accent);color:#00131c;font-weight:700;font-size:13px;
+       align-items:center;justify-content:center;margin-right:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>AT32F405 — мост QSPI → USB CDC</h1>
+<div class="sub">Разбор прошивки по шагам · блок-схема с названиями модулей · отладочные замечания</div>
+
+<div class="toc">
+  <b>Содержание</b>
+  <ol>
+    <li><a href="#overview">Общая картина</a></li>
+    <li><a href="#flow">Блок-схема работы</a></li>
+    <li><a href="#steps">Пошаговый разбор</a></li>
+    <li><a href="#modules">Модули и их роли</a></li>
+    <li><a href="#issues">Замечания и потенциальные баги</a></li>
+    <li><a href="#questions">Вопросы для дальнейшей отладки</a></li>
+  </ol>
+</div>
+
+<h2 id="overview">1. Общая картина</h2>
+<p>Прошивка реализует <b>потоковый мост</b>: внешнее устройство (ПЛИС/FPGA) читается по <b>QSPI1</b> командой <code>0xAA</code>, данные через <b>DMA1 Channel1</b> складываются в один из двух буферов (ping-pong), а <b>main loop</b> отправляет готовый буфер по <b>USB OTG HS</b> в режиме <b>CDC</b> (виртуальный COM-порт).</p>
+
+<div class="grid">
+  <div class="panel">
+    <span class="tag info">источник</span>
+    <b>QSPI1</b> — чтение из ПЛИС<br>
+    <span class="tag info">транспорт</span>
+    <b>DMA1 Ch1</b> — peripheral→memory, WORD<br>
+    <span class="tag info">буферы</span>
+    <b>qspi_rx_buffer_a / _b</b> — ping-pong, 4096 слов = 16 КБ
+  </div>
+  <div class="panel">
+    <span class="tag info">приёмник</span>
+    <b>USB OTG HS</b> — device, CDC<br>
+    <span class="tag info">канал</span>
+    <b>Bulk IN EP 0x81</b>, maxpacket 512 (HS)<br>
+    <span class="tag info">синхронизация</span>
+    <b>usb_tx_busy</b> + <code>packets_left</code>
+  </div>
+</div>
+
+<h2 id="flow">2. Блок-схема работы</h2>
+<p>На схеме — путь данных и управляющие связи между модулями. Синие блоки — аппаратные модули MCU, зелёные — буферы/данные, оранжевые — управляющие флаги, фиолетовые — обработчики прерываний и main loop.</p>
+
+<div class="flow">
+<svg viewBox="0 0 1120 760" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, Roboto, Arial" font-size="12">
+  <defs>
+    <marker id="arr" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#8a99ab"/>
+    </marker>
+    <marker id="arrB" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#4fc3f7"/>
+    </marker>
+    <marker id="arrG" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#7ee787"/>
+    </marker>
+    <marker id="arrO" markerWidth="10" markerHeight="10" refX="9" refY="3" orient="auto">
+      <path d="M0,0 L9,3 L0,6 Z" fill="#ffb454"/>
+    </marker>
+  </defs>
+
+  <!-- Фон-сетка не нужен -->
+
+  <!-- ================= ВЕРХНИЙ РЯД: инициализация ================= -->
+  <text x="20" y="22" fill="#8a99ab" font-size="11" font-weight="600">ИНИЦИАЛИЗАЦИЯ (main)</text>
+  <rect x="20" y="30" width="1080" height="70" rx="8" fill="#161c24" stroke="#2a3441"/>
+
+  <rect x="40" y="42" width="150" height="46" rx="6" fill="#1c2430" stroke="#4fc3f7"/>
+  <text x="115" y="60" text-anchor="middle" fill="#e6edf3">wk_system_clock</text>
+  <text x="115" y="76" text-anchor="middle" fill="#8a99ab" font-size="10">CRM / PLL / Flash</text>
+
+  <rect x="205" y="42" width="150" height="46" rx="6" fill="#1c2430" stroke="#4fc3f7"/>
+  <text x="280" y="60" text-anchor="middle" fill="#e6edf3">wk_periph_clock</text>
+  <text x="280" y="76" text-anchor="middle" fill="#8a99ab" font-size="10">GPIO/DMA/USB/QSPI</text>
+
+  <rect x="370" y="42" width="150" height="46" rx="6" fill="#1c2430" stroke="#4fc3f7"/>
+  <text x="445" y="60" text-anchor="middle" fill="#e6edf3">wk_nvic_config</text>
+  <text x="445" y="76" text-anchor="middle" fill="#8a99ab" font-size="10">DMA1_Ch1, OTGHS</text>
+
+  <rect x="535" y="42" width="150" height="46" rx="6" fill="#1c2430" stroke="#4fc3f7"/>
+  <text x="610" y="60" text-anchor="middle" fill="#e6edf3">wk_qspi1_init</text>
+  <text x="610" y="76" text-anchor="middle" fill="#8a99ab" font-size="10">GPIO + QSPI 444</text>
+
+  <rect x="700" y="42" width="150" height="46" rx="6" fill="#1c2430" stroke="#4fc3f7"/>
+  <text x="775" y="60" text-anchor="middle" fill="#e6edf3">wk_dma1_ch1_init</text>
+  <text x="775" y="76" text-anchor="middle" fill="#8a99ab" font-size="10">DMAMUX→QSPI1</text>
+
+  <rect x="865" y="42" width="210" height="46" rx="6" fill="#1c2430" stroke="#4fc3f7"/>
+  <text x="970" y="60" text-anchor="middle" fill="#e6edf3">wk_usb_app_init</text>
+  <text x="970" y="76" text-anchor="middle" fill="#8a99ab" font-size="10">usbd_init(HS, CDC)</text>
+
+  <!-- стрелки инициализации -->
+  <line x1="190" y1="65" x2="203" y2="65" stroke="#8a99ab" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="355" y1="65" x2="368" y2="65" stroke="#8a99ab" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="520" y1="65" x2="533" y2="65" stroke="#8a99ab" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="685" y1="65" x2="698" y2="65" stroke="#8a99ab" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="850" y1="65" x2="863" y2="65" stroke="#8a99ab" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- ================= СРЕДНИЙ РЯД: поток данных ================= -->
+  <text x="20" y="140" fill="#8a99ab" font-size="11" font-weight="600">ПОТОК ДАННЫХ (аппаратная часть)</text>
+
+  <!-- Внешнее устройство -->
+  <rect x="20" y="170" width="150" height="80" rx="8" fill="#161c24" stroke="#2a3441"/>
+  <text x="95" y="196" text-anchor="middle" fill="#e6edf3">Внешнее устройство</text>
+  <text x="95" y="214" text-anchor="middle" fill="#8a99ab" font-size="11">ПЛИС / FPGA</text>
+  <text x="95" y="232" text-anchor="middle" fill="#8a99ab" font-size="10">команда 0xAA</text>
+
+  <!-- QSPI1 -->
+  <rect x="200" y="170" width="160" height="80" rx="8" fill="#0f2028" stroke="#4fc3f7" stroke-width="1.5"/>
+  <text x="280" y="192" text-anchor="middle" fill="#4fc3f7" font-weight="700">QSPI1</text>
+  <text x="280" y="210" text-anchor="middle" fill="#e6edf3" font-size="11">wk_qspi.c</text>
+  <text x="280" y="226" text-anchor="middle" fill="#8a99ab" font-size="10">444, DIV_8, DMA on</text>
+  <text x="280" y="242" text-anchor="middle" fill="#8a99ab" font-size="10">QSPI1-&gt;dt</text>
+
+  <!-- DMA -->
+  <rect x="400" y="170" width="160" height="80" rx="8" fill="#0f2028" stroke="#4fc3f7" stroke-width="1.5"/>
+  <text x="480" y="192" text-anchor="middle" fill="#4fc3f7" font-weight="700">DMA1 Channel1</text>
+  <text x="480" y="210" text-anchor="middle" fill="#e6edf3" font-size="11">wk_dma.c</text>
+  <text x="480" y="226" text-anchor="middle" fill="#8a99ab" font-size="10">P→M, WORD, 4096</text>
+  <text x="480" y="242" text-anchor="middle" fill="#8a99ab" font-size="10">DMAMUX → QSPI1</text>
+
+  <!-- Буфер A -->
+  <rect x="600" y="150" width="170" height="56" rx="8" fill="#101d14" stroke="#7ee787" stroke-width="1.5"/>
+  <text x="685" y="172" text-anchor="middle" fill="#7ee787" font-weight="700">qspi_rx_buffer_a</text>
+  <text x="685" y="190" text-anchor="middle" fill="#8a99ab" font-size="10">4096 word = 16 КБ</text>
+
+  <!-- Буфер B -->
+  <rect x="600" y="216" width="170" height="56" rx="8" fill="#101d14" stroke="#7ee787" stroke-width="1.5"/>
+  <text x="685" y="238" text-anchor="middle" fill="#7ee787" font-weight="700">qspi_rx_buffer_b</text>
+  <text x="685" y="256" text-anchor="middle" fill="#8a99ab" font-size="10">4096 word = 16 КБ</text>
+
+  <!-- USB CDC -->
+  <rect x="800" y="170" width="160" height="80" rx="8" fill="#0f2028" stroke="#4fc3f7" stroke-width="1.5"/>
+  <text x="880" y="192" text-anchor="middle" fill="#4fc3f7" font-weight="700">USB OTG HS</text>
+  <text x="880" y="210" text-anchor="middle" fill="#e6edf3" font-size="11">cdc_class.c</text>
+  <text x="880" y="226" text-anchor="middle" fill="#8a99ab" font-size="10">Bulk IN 0x81</text>
+  <text x="880" y="242" text-anchor="middle" fill="#8a99ab" font-size="10">maxpacket 512</text>
+
+  <!-- Хост -->
+  <rect x="990" y="170" width="120" height="80" rx="8" fill="#161c24" stroke="#2a3441"/>
+  <text x="1050" y="200" text-anchor="middle" fill="#e6edf3">ПК / хост</text>
+  <text x="1050" y="218" text-anchor="middle" fill="#8a99ab" font-size="11">VCP</text>
+  <text x="1050" y="234" text-anchor="middle" fill="#8a99ab" font-size="10">COM-порт</text>
+
+  <!-- стрелки потока данных -->
+  <line x1="170" y1="210" x2="198" y2="210" stroke="#4fc3f7" stroke-width="2" marker-end="url(#arrB)"/>
+  <line x1="360" y1="210" x2="398" y2="210" stroke="#4fc3f7" stroke-width="2" marker-end="url(#arrB)"/>
+  <line x1="560" y1="200" x2="598" y2="178" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG)"/>
+  <line x1="560" y1="220" x2="598" y2="244" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG)"/>
+  <line x1="770" y1="178" x2="798" y2="200" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG)"/>
+  <line x1="770" y1="244" x2="798" y2="222" stroke="#7ee787" stroke-width="2" marker-end="url(#arrG)"/>
+  <line x1="960" y1="210" x2="988" y2="210" stroke="#4fc3f7" stroke-width="2" marker-end="url(#arrB)"/>
+
+  <!-- ================= НИЖНИЙ РЯД: управление ================= -->
+  <text x="20" y="320" fill="#8a99ab" font-size="11" font-weight="600">УПРАВЛЕНИЕ (прерывания и main loop)</text>
+
+  <!-- IRQ DMA -->
+  <rect x="200" y="345" width="260" height="96" rx="8" fill="#1d1a10" stroke="#ffb454" stroke-width="1.5"/>
+  <text x="330" y="368" text-anchor="middle" fill="#ffb454" font-weight="700">DMA1_Channel1_IRQHandler</text>
+  <text x="330" y="386" text-anchor="middle" fill="#e6edf3" font-size="11">at32f402_405_int.c</text>
+  <text x="330" y="404" text-anchor="middle" fill="#8a99ab" font-size="10">FDT флаг → переключить буфер</text>
+  <text x="330" y="420" text-anchor="middle" fill="#8a99ab" font-size="10">maddr/dtcnt + kick QSPI</text>
+  <text x="330" y="436" text-anchor="middle" fill="#8a99ab" font-size="10">pingpong_count++</text>
+
+  <!-- Флаги -->
+  <rect x="500" y="345" width="180" height="96" rx="8" fill="#1d1a10" stroke="#ffb454" stroke-width="1.5"/>
+  <text x="590" y="366" text-anchor="middle" fill="#ffb454" font-weight="700">Флаги ping-pong</text>
+  <text x="590" y="386" text-anchor="middle" fill="#e6edf3" font-size="11">main.c (volatile)</text>
+  <text x="590" y="404" text-anchor="middle" fill="#8a99ab" font-size="10">buf_a_ready / buf_b_ready</text>
+  <text x="590" y="420" text-anchor="middle" fill="#8a99ab" font-size="10">dma_using_buf</text>
+  <text x="590" y="436" text-anchor="middle" fill="#8a99ab" font-size="10">usb_tx_busy</text>
+
+  <!-- main loop -->
+  <rect x="720" y="345" width="260" height="96" rx="8" fill="#1a1426" stroke="#c792ea" stroke-width="1.5"/>
+  <text x="850" y="368" text-anchor="middle" fill="#c792ea" font-weight="700">main loop</text>
+  <text x="850" y="386" text-anchor="middle" fill="#e6edf3" font-size="11">main.c</text>
+  <text x="850" y="404" text-anchor="middle" fill="#8a99ab" font-size="10">если buf_ready &amp; !usb_tx_busy</text>
+  <text x="850" y="420" text-anchor="middle" fill="#8a99ab" font-size="10">→ usb_vcp_send_data(...)</text>
+  <text x="850" y="436" text-anchor="middle" fill="#8a99ab" font-size="10">usb_tx_busy = 1</text>
+
+  <!-- IRQ OTGHS -->
+  <rect x="720" y="470" width="260" height="96" rx="8" fill="#1d1a10" stroke="#ffb454" stroke-width="1.5"/>
+  <text x="850" y="493" text-anchor="middle" fill="#ffb454" font-weight="700">OTGHS_IRQHandler</text>
+  <text x="850" y="511" text-anchor="middle" fill="#e6edf3" font-size="11">usb_app.c → wk_otghs_irq_handler</text>
+  <text x="850" y="529" text-anchor="middle" fill="#8a99ab" font-size="10">usbd_irq_handler(...)</text>
+  <text x="850" y="545" text-anchor="middle" fill="#8a99ab" font-size="10">class_in_handler → packets_left--</text>
+  <text x="850" y="561" text-anchor="middle" fill="#8a99ab" font-size="10">packets_left==0 → usb_tx_busy=0</text>
+
+  <!-- class_in_handler отдельно -->
+  <rect x="400" y="470" width="280" height="96" rx="8" fill="#101d14" stroke="#7ee787" stroke-width="1.5"/>
+  <text x="540" y="493" text-anchor="middle" fill="#7ee787" font-weight="700">class_in_handler</text>
+  <text x="540" y="511" text-anchor="middle" fill="#e6edf3" font-size="11">cdc_class.c</text>
+  <text x="540" y="529" text-anchor="middle" fill="#8a99ab" font-size="10">g_tx_completed = 1</text>
+  <text x="540" y="545" text-anchor="middle" fill="#8a99ab" font-size="10">packets_left-- (для EP1)</text>
+  <text x="540" y="561" text-anchor="middle" fill="#8a99ab" font-size="10">0 → usb_tx_busy = 0</text>
+
+  <!-- стрелки управления -->
+  <line x1="400" y1="393" x2="498" y2="393" stroke="#ffb454" stroke-width="1.5" marker-end="url(#arrO)"/>
+  <line x1="680" y1="393" x2="718" y2="393" stroke="#ffb454" stroke-width="1.5" marker-end="url(#arrO)"/>
+  <line x1="850" y1="441" x2="850" y2="468" stroke="#ffb454" stroke-width="1.5" marker-end="url(#arrO)"/>
+  <line x1="720" y1="518" x2="682" y2="518" stroke="#7ee787" stroke-width="1.5" marker-end="url(#arrG)"/>
+  <line x1="540" y1="566" x2="540" y2="590" stroke="#7ee787" stroke-width="1.5"/>
+  <line x1="540" y1="590" x2="590" y2="590" stroke="#7ee787" stroke-width="1.5"/>
+  <line x1="590" y1="590" x2="590" y2="443" stroke="#7ee787" stroke-width="1.5" marker-end="url(#arrG)"/>
+
+  <!-- Обратная связь DMA IRQ -> DMA -->
+  <line x1="330" y1="345" x2="330" y2="300" stroke="#ffb454" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="330" y1="300" x2="480" y2="300" stroke="#ffb454" stroke-width="1.5" stroke-dasharray="4 3"/>
+  <line x1="480" y1="300" x2="480" y2="252" stroke="#ffb454" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrO)"/>
+  <text x="405" y="294" fill="#ffb454" font-size="10">перезапуск DMA + kick</text>
+
+  <!-- ================= СТАТУС / ОТЛАДКА ================= -->
+  <text x="20" y="630" fill="#8a99ab" font-size="11" font-weight="600">ОТЛАДКА</text>
+  <rect x="200" y="645" width="480" height="80" rx="8" fill="#161c24" stroke="#2a3441"/>
+  <text x="440" y="668" text-anchor="middle" fill="#e6edf3" font-weight="600">dbg_usb_regs()</text>
+  <text x="440" y="686" text-anchor="middle" fill="#8a99ab" font-size="11">читает GAHBCFG, GINTMSK, DIEPMSK, DAINTMSK, DIEPCTL1, DIEPINT1</text>
+  <text x="440" y="704" text-anchor="middle" fill="#8a99ab" font-size="11">в глобальные переменные для дебаггера</text>
+
+  <rect x="720" y="645" width="260" height="80" rx="8" fill="#161c24" stroke="#2a3441"/>
+  <text x="850" y="668" text-anchor="middle" fill="#e6edf3" font-weight="600">wk_clkout_init()</text>
+  <text x="850" y="686" text-anchor="middle" fill="#8a99ab" font-size="11">PB13 = SCLK</text>
+  <text x="850" y="704" text-anchor="middle" fill="#8a99ab" font-size="11">для замера частоты</text>
+</svg>
+</div>
+
+<div class="legend">
+  <span><i class="sw" style="background:#4fc3f7"></i>аппаратные модули MCU</span>
+  <span><i class="sw" style="background:#7ee787"></i>буферы / данные / class_in</span>
+  <span><i class="sw" style="background:#ffb454"></i>прерывания и флаги</span>
+  <span><i class="sw" style="background:#c792ea"></i>main loop</span>
+  <span><i class="sw" style="background:#2a3441"></i>внешние / отладка</span>
+</div>
+
+<h2 id="steps">3. Пошаговый разбор</h2>
+
+<div class="step">
+  <h3><span class="num">1</span>Инициализация в <code>main()</code></h3>
+  <p>Порядок вызовов:</p>
+<pre><code>wk_system_clock_config();   // тактирование
+wk_periph_clock_config();   // клоки периферии
+wk_clkout_init();           // CLKOUT на PB13 (SCLK)
+wk_nvic_config();           // приоритеты + IRQ DMA1_Ch1, OTGHS
+wk_timebase_init();         // SysTick для wk_delay_us/ms
+wk_qspi1_init();            // QSPI1 + GPIO
+wk_dma1_channel1_init();    // DMA1 Ch1 → QSPI1
+wk_dma_channel_config(...); // paddr/maddr/dtcnt
+dma_channel_enable(DMA1_CHANNEL1, TRUE);
+wk_usb_otghs1_init();       // пустая заглушка
+wk_usb_app_init();          // usbd_init(HS, CDC)</code></pre>
+  <p><b>Важно:</b> в <code>wk_system_clock_config</code> делители изменены относительно комментария в шапке:</p>
+<pre><code>crm_ahb_div_set(CRM_AHB_DIV_2);      // было DIV_1 → AHB = 108 MHz
+crm_apb2_div_set(CRM_APB2_DIV_2);    // было DIV_1 → APB2 = 54 MHz
+crm_apb1_div_set(CRM_APB1_DIV_1);    // было DIV_2 → APB1 = 108 MHz</code></pre>
+  <p>Комментарий утверждает <code>sclk = 216 MHz</code>, но реально AHB = 108 МГц. Это влияет на <code>ticks_count_us</code> (берётся <code>ahb_freq / 8</code>) и на скорость QSPI (делитель <code>QSPI_CLK_DIV_8</code> считается от APB2). Стоит проверить, что это осознанно.</p>
+</div>
+
+<div class="step">
+  <h3><span class="num">2</span>Настройка QSPI1 (<code>wk_qspi.c</code>)</h3>
+  <div class="kv">
+    <div>SCK</div><div>PB1, MUX11</div>
+    <div>CS</div><div>PA2, MUX11</div>
+    <div>IO0</div><div>PB0, MUX11</div>
+    <div>IO1</div><div>PA7, MUX11</div>
+    <div>IO2</div><div>PA6, <b>MUX13</b> (не 11!)</div>
+    <div>IO3</div><div>PA1, MUX11</div>
+  </div>
+  <p>Параметры: XIP off, <code>QSPI_CLK_DIV_8</code>, SCK mode 0, auto-ISPC, DMA включён, пороги FIFO = 8 word.</p>
+</div>
+
+<div class="step">
+  <h3><span class="num">3</span>DMA1 Channel1 (<code>wk_dma.c</code>)</h3>
+<pre><code>direction            = DMA_DIR_PERIPHERAL_TO_MEMORY;
+memory_data_width    = DMA_MEMORY_DATA_WIDTH_WORD;   // 32 бита
+memory_inc_enable    = TRUE;
+peripheral_data_width= DMA_PERIPHERAL_DATA_WIDTH_WORD;
+peripheral_inc_enable= FALSE;
+loop_mode_enable     = FALSE;
+dmamux_init(DMA1MUX_CHANNEL1, DMAMUX_DMAREQ_ID_QSPI1);
+dma_interrupt_enable(DMA1_CHANNEL1, DMA_FDT_INT, TRUE);
+dma_interrupt_enable(DMA1_CHANNEL1, DMA_DTERR_INT, TRUE);</code></pre>
+  <p><code>wk_dma_channel_config</code> задаёт: <code>paddr = &amp;QSPI1-&gt;dt</code>, <code>maddr = qspi_rx_buffer_a</code>, <code>dtcnt = 4096</code> (слов).</p>
+</div>
+
+<div class="step">
+  <h3><span class="num">4</span>Запуск первой QSPI-транзакции</h3>
+<pre><code>qspi_cmd_struct.instruction_code   = 0xAA;
+qspi_cmd_struct.instruction_length = QSPI_CMD_INSLEN_1_BYTE;
+qspi_cmd_struct.address_length     = QSPI_CMD_ADRLEN_3_BYTE;
+qspi_cmd_struct.data_counter       = DMA1_CHANNEL1_BUFFER_SIZE * 4; // 16384 байт
+qspi_cmd_struct.operation_mode     = QSPI_OPERATE_MODE_444;
+qspi_cmd_struct.read_status_enable = FALSE;
+qspi_cmd_struct.write_data_enable  = FALSE;
+qspi_cmd_operation_kick(QSPI1, &qspi_cmd_struct);
+__enable_irq();</code></pre>
+  <div class="note">
+    <b>Несоответствие единиц:</b> <code>data_counter</code> в байтах (16384), а DMA <code>dtcnt</code> в словах (4096). 4096 слов × 4 = 16384 байт — совпадает, но легко запутаться. Лучше привести к одной единице.
+  </div>
+</div>
+
+<div class="step">
+  <h3><span class="num">5</span>Ping-pong в <code>DMA1_Channel1_IRQHandler</code></h3>
+<pre><code>if (dma_interrupt_flag_get(DMA1_FDT1_FLAG) != RESET) {
+    dma_flag_clear(DMA1_FDT1_FLAG);
+    dma_channel_enable(DMA1_CHANNEL1, FALSE);
+
+    if (dma_using_buf == 0) {
+        buf_a_ready = 1;
+        dma_using_buf = 1;
+        if (!buf_b_ready &amp;&amp; !usb_tx_busy) {
+            DMA1_CHANNEL1-&gt;maddr = (uint32_t)qspi_rx_buffer_b;
+            DMA1_CHANNEL1-&gt;dtcnt = DMA1_CHANNEL1_BUFFER_SIZE;
+            dma_channel_enable(DMA1_CHANNEL1, TRUE);
+            qspi_flag_clear(QSPI1, QSPI_CMDSTS_FLAG);
+            qspi_cmd_operation_kick(QSPI1, &amp;qspi_cmd_struct);
+        }
+    } else {
+        // симметрично: buffer_b → buffer_a
+    }
+    pingpong_count++;
+}</code></pre>
+  <p>Логика: DMA заполнил A → помечаем <code>buf_a_ready</code>, переключаем DMA на B, запускаем новую QSPI-команду. Симметрично для B.</p>
+  <div class="note">
+    DMA переключается на другой буфер <b>только если</b> <code>!buf_b_ready &amp;&amp; !usb_tx_busy</code>. Если второй буфер ещё не отправлен по USB (или USB занят), DMA <b>не перезапускается</b> и остаётся выключенным. Это защита от переполнения (backpressure), но означает: если USB не успевает — QSPI-поток встанет.
+  </div>
+</div>
+
+<div class="step">
+  <h3><span class="num">6</span>Main loop — отправка по USB</h3>
+<pre><code>while(1) {
+    dbg_usb_regs();
+
+    if (buf_a_ready &amp;&amp; !usb_tx_busy) {
+        buf_a_ready = 0;
+        usb_tx_busy = 1;
+        usb_status = usb_vcp_send_data(&amp;otg_core_struct_hs.dev,
+                                       (uint8_t*)qspi_rx_buffer_a,
+                                       DMA1_CHANNEL1_BUFFER_SIZE * 4);
+    }
+    else if (buf_b_ready &amp;&amp; !usb_tx_busy) {
+        buf_b_ready = 0;
+        usb_tx_busy = 1;
+        usb_status = usb_vcp_send_data(&amp;otg_core_struct_hs.dev,
+                                       (uint8_t*)qspi_rx_buffer_b,
+                                       DMA1_CHANNEL1_BUFFER_SIZE * 4);
+    }
+}</code></pre>
+  <p><code>usb_vcp_send_data</code> (в <code>cdc_class.c</code>) проверяет <code>g_tx_completed</code>, сбрасывает его, вычисляет <code>packets_left = ceil(len / maxpacket)</code> и вызывает <code>usbd_ept_send</code>. Для HS <code>maxpacket = 512</code>, <code>len = 16384</code> → <code>packets_left = 32</code>.</p>
+</div>
+
+<div class="step">
+  <h3><span class="num">7</span>USB CDC: отправка данных (<code>cdc_class.c</code>)</h3>
+<pre><code>error_status usb_vcp_send_data(void *udev, uint8_t *send_data, uint16_t len)
+{
+    if (pcdc-&gt;g_tx_completed) {
+        pcdc-&gt;g_tx_completed = 0;
+        pcdc-&gt;packets_left = (len + pcdc-&gt;maxpacket - 1) / pcdc-&gt;maxpacket;
+        usbd_ept_send(pudev, USBD_CDC_BULK_IN_EPT, send_data, len);
+    } else {
+        status = ERROR;
+    }
+    return status;
+}</code></pre>
+  <p>Когда USB-стек завершает передачу всех пакетов, в <code>class_in_handler</code>:</p>
+<pre><code>usbd_flush_tx_fifo(pudev, ept_num);
+pcdc-&gt;g_tx_completed = 1;
+dbg_g_tx_completed = pcdc-&gt;g_tx_completed;
+
+if (ept_num == 1 &amp;&amp; pcdc-&gt;packets_left &gt; 0) {
+    pcdc-&gt;packets_left--;
+    if (pcdc-&gt;packets_left == 0) {
+        usb_tx_busy = 0;   // все 32 пакета отправлены
+    }
+}</code></pre>
+  <div class="note ok">
+    <b>Ключевой момент:</b> <code>usb_tx_busy</code> сбрасывается <b>не в main</b>, а в <code>class_in_handler</code>, когда <code>packets_left</code> доходит до 0. Это гарантирует, что DMA не перезапустится на этот буфер, пока USB реально не отправит все 16384 байта.
+  </div>
+</div>
+
+<div class="step">
+  <h3><span class="num">8</span>USB CDC: приём (не используется)</h3>
+  <p><code>usb_vcp_get_rxdata</code> читает данные из <code>g_rx_buff</code> и перезапускает <code>usbd_ept_recv</code>. В <code>main()</code> не вызывается (<code>wk_usb_app_task()</code> закомментирован). То есть <b>приём от хоста не обрабатывается</b> — устройство только шлёт данные. Если нужно принимать команды от ПК, надо вызывать <code>wk_usb_app_task()</code> или аналог в main loop.</p>
+</div>
+
+<h2 id="modules">4. Модули и их роли</h2>
+<div class="panel">
+<table style="width:100%;border-collapse:collapse;font-size:14px">
+<thead>
+<tr style="text-align:left;color:#8a99ab;border-bottom:1px solid #2a3441">
+<th style="padding:8px 6px">Файл / модуль</th><th style="padding:8px 6px">Роль</th>
+</tr>
+</thead>
+<tbody>
+<tr><td style="padding:7px 6px"><code>main.c</code></td><td style="padding:7px 6px">инициализация, ping-pong буферы, флаги, main loop</td></tr>
+<tr><td style="padding:7px 6px"><code>at32f402_405_wk_config.c</code></td><td style="padding:7px 6px">тактирование, клоки периферии, NVIC, CLKOUT</td></tr>
+<tr><td style="padding:7px 6px"><code>wk_qspi.c</code></td><td style="padding:7px 6px">GPIO и параметры QSPI1 (444, DMA, FIFO)</td></tr>
+<tr><td style="padding:7px 6px"><code>wk_dma.c</code></td><td style="padding:7px 6px">DMA1 Ch1: P→M, WORD, DMAMUX→QSPI1, IRQ FDT/DTERR</td></tr>
+<tr><td style="padding:7px 6px"><code>at32f402_405_int.c</code></td><td style="padding:7px 6px">DMA1_Channel1_IRQHandler (ping-pong), OTGHS_IRQHandler</td></tr>
+<tr><td style="padding:7px 6px"><code>usb_app.c</code></td><td style="padding:7px 6px">usbd_init, wk_otghs_irq_handler, usb_delay_ms</td></tr>
+<tr><td style="padding:7px 6px"><code>cdc_class.c</code></td><td style="padding:7px 6px">CDC class handler, usb_vcp_send_data / get_rxdata, class_in_handler</td></tr>
+<tr><td style="padding:7px 6px"><code>cdc_desc.c</code></td><td style="padding:7px 6px">дескрипторы USB (device, config, HS config, строки)</td></tr>
+<tr><td style="padding:7px 6px"><code>usb_conf.h</code></td><td style="padding:7px 6px">USB_OTG_HS, device mode, FIFO sizes, OTG_USE_DMA</td></tr>
+<tr><td style="padding:7px 6px"><code>wk_system.c</code></td><td style="padding:7px 6px">SysTick timebase, wk_delay_us/ms</td></tr>
+<tr><td style="padding:7px 6px"><code>at32f402_405_wk_config.h</code></td><td style="padding:7px 6px">размеры буферов, extern-объявления флагов и буферов</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2 id="issues">5. Замечания и потенциальные баги</h2>
+
+<div class="note err">
+  <b>1. <code>usb_tx_busy</code> сбрасывается в двух местах.</b><br>
+  В <code>class_in_handler</code> (правильно, по <code>packets_left == 0</code>) и в <code>wk_otghs_irq_handler</code> (безусловно, при каждом входе в IRQ):
+<pre><code>void wk_otghs_irq_handler(void)
+{
+  otg_eptin_type *ept_in;
+  usbd_irq_handler(&amp;otg_core_struct_hs);
+  ept_in = USB_INEPT(otg_core_struct_hs.usb_reg, 1);
+  //if (ept_in-&gt;diepint_bit.xferc)   // закомментировано!
+  //{
+    ept_in-&gt;diepint = USB_OTG_DIEPINT_XFERC_FLAG;
+    usb_tx_busy = 0;                  // сбрасывается ВСЕГДА
+  //}
+}</code></pre>
+  Это может привести к гонке: <code>usb_tx_busy</code> сбросится раньше, чем реально отправлены все 32 пакета, и DMA перезапустится на буфер, который ещё читается USB-стеком. <b>Рекомендую</b> убрать этот блок или сделать условным по <code>xferc</code> + проверке <code>packets_left == 0</code>. Запись в <code>diepint</code> безусловно тоже может мешать USB-стеку.
+</div>
+
+<div class="note">
+  <b>2. Делители тактирования не соответствуют комментарию.</b> AHB = 108 МГц (а не 216), APB2 = 54 МГц, APB1 = 108 МГц. Проверь, что это намеренно.
+</div>
+
+<div class="note">
+  <b>3. <code>dbg_usb_regs()</code> в main loop</b> читает регистры USB на каждой итерации. Отладочный код — в продакшене лучше убрать (влияет на тайминги).
+</div>
+
+<div class="note">
+  <b>4. Единицы <code>data_counter</code> (байты) и DMA <code>dtcnt</code> (слова)</b> — работает, но запутанно. Лучше привести к одной единице.
+</div>
+
+<div class="note">
+  <b>5. Приём по USB не работает</b> — если нужно, добавь вызов <code>wk_usb_app_task()</code> или свой обработчик в main loop.
+</div>
+
+<div class="note">
+  <b>6. <code>first_word / mid_word / last_word</code></b> в <code>main()</code> читаются из <code>qspi_rx_buffer_b</code> <b>до</b> запуска DMA — там ещё мусор. Отладочные переменные, но не информативны.
+</div>
+
+<div class="note">
+  <b>7. <code>qspi_flag_clear(QSPI1, QSPI_CMDSTS_FLAG)</code> в <code>main()</code></b> после kick — очищает флаг, который ещё не установился. Скорее всего, лишнее.
+</div>
+
+<div class="note">
+  <b>8. <code>process_buffer</code></b> — не используется (закомментирован), можно удалить или задействовать для обработки данных перед отправкой.
+</div>
+
+<h2 id="questions">6. Вопросы для дальнейшей отладки</h2>
+<div class="panel">
+<ul>
+  <li>Что именно хочешь отладить: <b>поток данных QSPI→USB</b>, <b>приём команд от ПК</b>, <b>стабильность ping-pong</b>, <b>скорость</b>?</li>
+  <li>Есть ли конкретный симптом: не идёт data, теряются пакеты, зависает, USB не энумерируется?</li>
+  <li>Нужно ли принимать данные от ПК (обратная связь)?</li>
+  <li>Планируешь ли обрабатывать данные в <code>process_buffer</code> или слать «как есть»?</li>
+</ul>
+</div>
+
+</div>
+</body>
+</html>
